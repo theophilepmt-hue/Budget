@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Budget">
 <meta name="theme-color" content="#0f766e">
 <title>Budget</title>
@@ -14,472 +14,1006 @@
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"></script>
 <style>
 :root {
-  --bg: #f4f5f7; --card: #fff; --ink: #1c2430; --muted: #6b7380; --line: #e3e6ea;
-  --accent: #0f766e; --accent-ink: #fff; --head: #eef2f1;
-  --over: #c2410c; --under: #15803d; --input: #fff8e1;
+  --bg: #f3f4f6; --card: #ffffff; --ink: #18212b; --muted: #687280; --faint: #9aa2ad; --line: #e2e5e9;
+  --cell: #ffffff; --cell-focus: #fff7d6; --head: #f0f4f3;
+  --accent: #0f766e; --accent-ink: #ffffff; --accent-soft: #d8efec;
+  --over: #c2410c; --under: #15803d; --danger: #b91c1c; --bar: #0f766e; --bar-dim: #9fd3cc;
+  --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #12161b; --card: #1b2128; --ink: #e6e9ed; --muted: #8b939e; --line: #2b333c;
-    --accent: #2dd4bf; --accent-ink: #062b27; --head: #222a31;
-    --over: #fb923c; --under: #4ade80; --input: #2a2618;
+    --bg: #0f1419; --card: #182028; --ink: #e5e9ee; --muted: #8e98a4; --faint: #5f6974; --line: #283139;
+    --cell: #182028; --cell-focus: #2c2a1a; --head: #1e2830;
+    --accent: #2dd4bf; --accent-ink: #052e2a; --accent-soft: #123b37;
+    --over: #fb923c; --under: #4ade80; --danger: #f87171; --bar: #2dd4bf; --bar-dim: #1f5f58;
+    --shadow: none;
   }
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink);
-  font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  padding-bottom: env(safe-area-inset-bottom); }
-header { position: sticky; top: 0; z-index: 5; background: var(--accent); color: var(--accent-ink);
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; }
-header .row { display: flex; gap: 8px; align-items: center; }
-header select { flex: 1; font: inherit; font-weight: 600; padding: 8px 10px; border-radius: 8px; border: 0;
-  background: rgba(255,255,255,.18); color: inherit; }
-header select option { color: #000; }
-header button { font: inherit; border: 0; background: rgba(255,255,255,.18); color: inherit;
-  border-radius: 8px; padding: 8px 12px; }
-.period { font-size: 12px; opacity: .85; margin-top: 4px; }
-.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
-.kpi { background: rgba(255,255,255,.14); border-radius: 8px; padding: 6px 8px; }
-.kpi b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
-.kpi span { font-size: 11px; opacity: .85; }
-main { padding: 12px 16px 80px; max-width: 760px; margin: 0 auto; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
-input.num { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
-  background: var(--input); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
-.btn { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 8px 14px; background: var(--accent); color: var(--accent-ink); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+.num, td.n { font-variant-numeric: tabular-nums; }
+
+/* ---- Barre du haut ---- */
+.top { position: sticky; top: 0; z-index: 10; background: var(--accent); color: var(--accent-ink);
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px; display: flex; align-items: center; gap: 8px; }
+.top h1 { font-size: 17px; margin: 0 6px 0 4px; font-weight: 700; }
+.monthnav { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; justify-content: center; }
+.monthnav select { min-width: 0; max-width: 220px; flex: 1; border: 0; border-radius: 8px; padding: 7px 10px; font-weight: 600;
+  background: rgba(255,255,255,.18); color: inherit; text-align: center; }
+.monthnav select option { color: #000; }
+.ib { border: 0; background: rgba(255,255,255,.16); color: inherit; border-radius: 8px; width: 36px; height: 36px;
+  display: inline-grid; place-items: center; cursor: pointer; flex: none; }
+.ib svg { width: 18px; height: 18px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #a7f3d0; flex: none; }
+.dot.sync { background: #fde68a; animation: pulse 1s infinite; }
+.dot.off { background: #cbd5e1; }
+.dot.err { background: #fca5a5; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* ---- Navigation ---- */
+.tabs { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; display: flex; background: var(--card);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs button { flex: 1; border: 0; background: none; padding: 8px 0 7px; display: flex; flex-direction: column; align-items: center;
+  gap: 2px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.tabs button svg { width: 22px; height: 22px; }
+.tabs button.on { color: var(--accent); font-weight: 600; }
+main { padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); max-width: 1240px; margin: 0 auto; }
+@media (min-width: 900px) {
+  .tabs { top: 52px; bottom: 0; right: auto; width: 96px; flex-direction: column; border-top: 0; border-right: 1px solid var(--line); padding-top: 12px; }
+  .tabs button { flex: none; padding: 12px 0; }
+  main { margin-left: 96px; padding: 20px 24px 40px; }
+}
+.saisie > *, .sheets > *, .syn > *, .syn2 > *, .tiles > * { min-width: 0; }
+.view { display: none; }
+.view.on { display: block; }
+
+/* ---- Éléments communs ---- */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.pad { padding: 14px; }
+h2.sec { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 22px 4px 8px; font-weight: 600; }
+.btn { border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+.btn:disabled { opacity: .45; cursor: default; }
 .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
-.btn:disabled { opacity: .5; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-caption { text-align: left; font-weight: 700; padding: 10px 12px; background: var(--head); }
-caption .sub { float: right; font-weight: 500; color: var(--muted); font-size: 13px; }
-th { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600;
-  text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-th:first-child { text-align: left; }
-td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
-td.name { text-align: left; white-space: normal; cursor: pointer; }
-td.real { cursor: pointer; font-weight: 600; }
-td.real.over { color: var(--over); }
-td.real.under { color: var(--under); }
-td.add { width: 92px; padding: 4px 6px; }
-td.add input { width: 100%; padding: 6px 8px; font-size: 16px; }
-tr.sel td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-tr.total td { font-weight: 700; border-bottom: 0; }
+.btn.danger { background: transparent; color: var(--danger); border: 1px solid var(--line); }
+.btn.small { padding: 6px 12px; font-size: 14px; }
 .muted { color: var(--muted); }
-.empty { padding: 32px 16px; text-align: center; color: var(--muted); }
-.setup { padding: 16px; }
-.setup label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-.setup input { width: 100%; font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
-#toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
-  background: #1c2430; color: #fff; border-radius: 10px; padding: 10px 12px; display: none; align-items: center; gap: 10px; z-index: 20; }
+.over { color: var(--over); }
+.under { color: var(--under); }
+.empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+.seg { display: inline-flex; background: var(--head); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 6px 14px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 600; }
+.seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.field { display: block; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--cell); padding: 10px 12px; font-size: 16px; }
+.field:focus, .cell:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+label.lb { display: block; font-size: 13px; color: var(--muted); margin: 14px 2px 6px; }
+.banner { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.banner span { flex: 1; min-width: 180px; }
+
+/* ---- Saisie ---- */
+.saisie { display: grid; gap: 16px; }
+@media (min-width: 1000px) { .saisie { grid-template-columns: 420px 1fr; align-items: start; } .saisie .form { position: sticky; top: 72px; } }
+.amount { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.amount input { flex: 1; min-width: 0; font-size: 34px; font-weight: 700; border: 0; border-bottom: 2px solid var(--line); background: none;
+  padding: 4px 2px; text-align: right; font-variant-numeric: tabular-nums; }
+.amount input:focus { outline: none; border-color: var(--accent); }
+.amount b { font-size: 28px; color: var(--muted); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; cursor: pointer; white-space: nowrap; font-size: 14px; }
+.chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chip.cat.on { background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }
+.row2 { display: grid; grid-template-columns: 1fr 150px; gap: 10px; }
+.ops { padding: 4px 0; }
+.ops .hd { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ops .hd b { flex: 1; }
+.ops select { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--card); }
+.op { display: flex; align-items: center; gap: 10px; padding: 9px 8px 9px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.op:last-child { border-bottom: 0; }
+.op:hover { background: var(--head); }
+.op .t { flex: 1; min-width: 0; }
+.op .t div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.op .t small { color: var(--muted); }
+.op .a { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.op .a.neg { color: var(--under); }
+.x { border: 0; background: none; color: var(--faint); width: 34px; height: 34px; border-radius: 8px; cursor: pointer; flex: none; font-size: 16px; }
+.x:hover { color: var(--danger); background: var(--head); }
+
+/* ---- Tableur ---- */
+.bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.bar .grow { flex: 1; }
+.periodin { border: 1px solid transparent; background: none; border-radius: 8px; padding: 6px 8px; color: var(--muted); width: 170px; }
+.periodin:hover, .periodin:focus { border-color: var(--line); background: var(--card); }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); margin-bottom: 16px; }
+.summary div { background: var(--card); padding: 10px 12px; }
+.summary span { display: block; font-size: 12px; color: var(--muted); }
+.summary b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.sheets { display: grid; gap: 14px; }
+@media (min-width: 1000px) { .sheets { grid-template-columns: 1fr 1fr; align-items: start; } }
+.sheet { overflow: hidden; }
+.sh-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 6px; background: var(--head); border-bottom: 1px solid var(--line); }
+.sh-head input { flex: 1; min-width: 0; border: 1px solid transparent; background: none; font-weight: 700; padding: 5px 6px; border-radius: 6px; }
+.sh-head input:focus { background: var(--card); outline: 2px solid var(--accent); }
+.sh-head .tag { font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 5px; }
+table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+table.grid th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted);
+  text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+table.grid th:first-child { text-align: left; }
+table.grid td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 0; height: 36px; }
+table.grid td:last-child { border-right: 0; }
+table.grid col.c-p { width: 22%; } table.grid col.c-r { width: 25%; } table.grid col.c-e { width: 19%; }
+.cell { width: 100%; height: 36px; border: 0; background: transparent; padding: 0 8px; border-radius: 0; }
+.cell:focus { background: var(--cell-focus); }
+.cell.n { text-align: right; font-variant-numeric: tabular-nums; }
+.realwrap { display: flex; align-items: center; height: 36px; }
+.realwrap .cell { flex: 1; min-width: 0; font-weight: 600; }
+.cnt { border: 0; background: var(--head); color: var(--muted); border-radius: 6px; font-size: 11px; min-width: 22px; height: 22px; margin-right: 5px;
+  cursor: pointer; padding: 0 4px; flex: none; }
+.cnt:hover { background: var(--accent); color: var(--accent-ink); }
+td.e { text-align: right; padding: 0 8px; font-variant-numeric: tabular-nums; font-size: 13px; }
+table.grid tfoot td { font-weight: 700; padding: 0 8px; background: var(--head); border-bottom: 0; }
+table.grid tfoot td.n { text-align: right; }
+@media (max-width: 520px) {
+  table.grid { font-size: 13px; }
+  table.grid col.c-p { width: 21%; } table.grid col.c-r { width: 29%; } table.grid col.c-e { width: 18%; }
+  .cell, table.grid tfoot td, td.e { padding: 0 5px; }
+  .cnt { margin-right: 3px; min-width: 20px; }
+}
+.addrow { border: 0; background: none; color: var(--accent); padding: 9px 12px; cursor: pointer; font-weight: 600; width: 100%; text-align: left; }
+.addrow:hover { background: var(--head); }
+.yearwrap { overflow: auto; max-height: calc(100vh - 220px); }
+table.year { border-collapse: separate; border-spacing: 0; font-size: 13px; }
+table.year th, table.year td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.year thead th { position: sticky; top: 0; background: var(--head); z-index: 2; cursor: pointer; font-weight: 600; }
+table.year thead th.cur { color: var(--accent); }
+table.year td.cur { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+table.year .lbl { position: sticky; left: 0; background: var(--card); text-align: left; z-index: 1; min-width: 190px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+table.year thead .lbl { z-index: 3; background: var(--head); }
+table.year tr.cat .lbl { font-weight: 600; cursor: pointer; }
+table.year tr.cat .lbl::before { content: "▸ "; color: var(--muted); }
+table.year tr.cat.open .lbl::before { content: "▾ "; }
+table.year tr.sub .lbl { padding-left: 28px; color: var(--muted); }
+table.year tr.sub td { color: var(--muted); }
+table.year tr.tot td, table.year tr.tot th { font-weight: 700; background: var(--head); }
+table.year tr.tot .lbl { background: var(--head); }
+
+/* ---- Synthèse ---- */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.tile { padding: 14px; }
+.tile span { font-size: 13px; color: var(--muted); }
+.tile b { display: block; font-size: 26px; margin: 2px 0; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.tile small { color: var(--muted); }
+.meters { padding: 6px 14px; }
+.meter { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.meter:last-child { border-bottom: 0; }
+.meter .l { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; margin-bottom: 6px; }
+.meter .l b { font-weight: 600; }
+.meter .l span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track { position: relative; height: 8px; background: var(--head); border-radius: 4px; }
+.fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--bar); }
+.fill.over { background: var(--over); }
+.tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .55; border-radius: 1px; }
+.flag { font-size: 12px; color: var(--over); margin-top: 4px; }
+.chart { padding: 10px 6px 4px; position: relative; }
+.chart svg { width: 100%; height: 240px; display: block; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.chart .grid line { stroke: var(--line); }
+.chart rect.b { fill: var(--bar-dim); cursor: pointer; }
+.chart rect.b.sel { fill: var(--bar); }
+.chart rect.b:hover { fill: var(--bar); }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 6px 9px; font-size: 12px;
+  white-space: nowrap; transform: translate(-50%, -100%); display: none; z-index: 3; }
+.syn { display: grid; gap: 16px; }
+@media (min-width: 1000px) { .syn2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; } }
+
+/* ---- Dialogues ---- */
+dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 40px);
+  background: var(--card); color: var(--ink); }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+.dl { padding: 18px; }
+.dl h3 { margin: 0; font-size: 18px; }
+.dl .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+.dl .acts .sp { flex: 1; }
+.ent { display: grid; grid-template-columns: 100px 1fr 128px 34px; gap: 6px; align-items: center; margin-top: 6px; }
+.ent input { border: 1px solid var(--line); border-radius: 8px; background: var(--cell); padding: 7px 8px; min-width: 0; width: 100%; }
+.ent input.n { text-align: right; }
+@media (max-width: 480px) { .ent { grid-template-columns: 86px 1fr 34px; } .ent .d { grid-column: 1 / 3; } }
+.ents { max-height: 46vh; overflow: auto; margin: 0 -4px; padding: 0 4px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 14px; margin-top: 10px; }
+.kv span { color: var(--muted); }
+
+#toast { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
+  background: #18212b; color: #fff; border-radius: 12px; padding: 11px 14px; display: none; align-items: center; gap: 12px; z-index: 50; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
 #toast.show { display: flex; }
 #toast span { flex: 1; }
-#toast button { background: transparent; color: #5eead4; border: 0; font: inherit; font-weight: 700; }
-dialog { border: 0; border-radius: 14px; padding: 0; width: min(520px, calc(100vw - 32px)); background: var(--card); color: var(--ink); }
-dialog::backdrop { background: rgba(0,0,0,.45); }
-dialog .in { padding: 16px; }
-dialog h3 { margin: 0 0 4px; }
-dialog label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
-dialog input { width: 100%; }
-dialog .parts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-dialog .parts span { background: var(--head); border-radius: 6px; padding: 2px 6px; font-size: 13px; }
-dialog .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
-.busy { opacity: .6; pointer-events: none; }
+#toast button { background: none; border: 0; color: #5eead4; font-weight: 700; cursor: pointer; }
+@media (min-width: 900px) { #toast { bottom: 20px; } }
+.login { max-width: 420px; margin: 40px auto; text-align: center; }
+.login p { color: var(--muted); }
 </style>
 </head>
 <body>
-<header>
-  <div class="row">
+<header class="top">
+  <h1>Budget</h1>
+  <div class="monthnav">
+    <button class="ib" id="mPrev" aria-label="Mois précédent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
     <select id="month" aria-label="Mois"></select>
-    <button id="refresh" title="Recharger">↻</button>
-    <button id="settingsBtn" title="Réglages">⚙</button>
+    <button class="ib" id="mNext" aria-label="Mois suivant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
   </div>
-  <div class="period" id="period"></div>
-  <div class="kpis">
-    <div class="kpi"><span>Coût prévu</span><b id="kPrev">–</b></div>
-    <div class="kpi"><span>Coût réel</span><b id="kReel">–</b></div>
-    <div class="kpi"><span>Solde réel</span><b id="kSolde">–</b></div>
-  </div>
+  <span class="dot" id="dot" title=""></span>
+  <button class="ib" id="setBtn" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
 </header>
 
-<main id="main"><div class="empty">Chargement…</div></main>
+<nav class="tabs" id="tabs">
+  <button data-v="saisie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Saisie</button>
+  <button data-v="tableur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/></svg>Tableur</button>
+  <button data-v="synthese"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Synthèse</button>
+</nav>
 
-<dialog id="dlg">
-  <form method="dialog" class="in" id="dlgForm">
-    <h3 id="dlgTitle"></h3>
-    <div class="muted" id="dlgCat"></div>
-    <label>Détail du réel actuel</label>
-    <div class="parts" id="dlgParts"></div>
-    <label for="dlgReal">Réel (modifiable, ex. 7+8,44+43,97)</label>
-    <input class="num" id="dlgReal" inputmode="decimal" autocomplete="off" style="text-align:left">
-    <label for="dlgPrev">Prévu</label>
-    <input class="num" id="dlgPrev" inputmode="decimal" autocomplete="off">
-    <div class="acts">
-      <button class="btn ghost" value="cancel">Annuler</button>
-      <button class="btn" value="save" id="dlgSave">Enregistrer</button>
-    </div>
-  </form>
-</dialog>
+<main>
+  <section class="view" id="v-saisie"></section>
+  <section class="view" id="v-tableur"></section>
+  <section class="view" id="v-synthese"></section>
+</main>
 
+<dialog id="dItem"><div class="dl" id="dItemBody"></div></dialog>
+<dialog id="dSet"><div class="dl" id="dSetBody"></div></dialog>
 <div id="toast"><span id="toastMsg"></span><button id="toastUndo">Annuler</button></div>
 
 <script>
-// ---- Réglages par défaut (modifiables dans l'appli, ⚙) ----
-const DEFAULTS = {
-  clientId: "93b33e72-4ff1-482e-8b7f-89398d1e45ae",
-  filePath: "/Documents/01_Administratif/Banque & Factures/Comptes - nettoyé.xlsx"
-};
+"use strict";
+// =================== Configuration ===================
+const CLIENT_ID = "93b33e72-4ff1-482e-8b7f-89398d1e45ae";
+const DEFAULT_PATH = "/Documents/01_Administratif/Banque & Factures/budget-data.json";
 const SCOPES = ["User.Read", "Files.ReadWrite"];
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const MOIS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
-const GRID = "A1:K90";
+const LOCAL = new URLSearchParams(location.search).has("local");   // test hors connexion : lit ./budget.json
 
+// =================== Outils ===================
 const $ = s => document.querySelector(s);
-const eur = n => (n == null || n === "" || isNaN(n)) ? "–" :
-  Number(n).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
-const short = n => (n == null || n === "" || isNaN(n) || Number(n) === 0) ? "" :
-  Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const sum = a => a.reduce((s, x) => s + x, 0);
+const clone = o => JSON.parse(JSON.stringify(o));
+const rid = () => Math.random().toString(36).slice(2, 10);
+const pad = n => String(n).padStart(2, "0");
+const nf = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = n => nf.format(r2(n));                       // 1 234,56
+const fmtZ = n => r2(n) === 0 ? "" : fmt(n);             // vide si 0
+const eur = n => fmt(n) + " €";
+const signed = n => (r2(n) > 0 ? "+" : "") + fmt(n);
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const shortDate = s => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : "";
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("bud." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("bud." + k, JSON.stringify(v)); } catch (e) {} }
+};
 
-function loadCfg() {
-  let c = {};
-  try { c = JSON.parse(localStorage.getItem("budgetCfg") || "{}"); } catch (e) {}
-  for (const k in c) if (!c[k]) delete c[k];   // un réglage vide reprend la valeur par défaut
-  delete c.clientId;                            // l'ID est fixé dans le code : un ancien ID enregistré ne doit pas le remplacer
-  return Object.assign({}, DEFAULTS, c);
+// Montants : « 7+8,44-3 » → [7, 8.44, -3] ; « 2*15 » → [30]
+function normExpr(s) { return String(s).replace(/[\s  €]/g, "").replace(/,/g, "."); }
+function evalExpr(s) {
+  let i = 0;
+  const peek = () => s[i];
+  const num = () => { const m = /^\d*\.?\d+/.exec(s.slice(i)); if (!m) throw 0; i += m[0].length; return parseFloat(m[0]); };
+  const fac = () => { if (peek() === "(") { i++; const v = add(); if (s[i++] !== ")") throw 0; return v; }
+    if (peek() === "-") { i++; return -fac(); } if (peek() === "+") { i++; return fac(); } return num(); };
+  const mul = () => { let v = fac(); while (peek() === "*" || peek() === "/") { const o = s[i++]; const w = fac(); v = o === "*" ? v * w : v / w; } return v; };
+  const add = () => { let v = mul(); while (peek() === "+" || peek() === "-") { const o = s[i++]; const w = mul(); v = o === "+" ? v + w : v - w; } return v; };
+  const v = add(); if (i !== s.length || !isFinite(v)) throw 0; return v;
 }
-function saveCfg(c) { try { localStorage.setItem("budgetCfg", JSON.stringify(c)); } catch (e) {} }
-let cfg = loadCfg();
+function parseTerms(raw) {          // null = invalide ; [] = vide
+  const s = normExpr(raw).replace(/^=/, "");
+  if (!s) return [];
+  if (/^[-+]?\d*\.?\d+([-+]\d*\.?\d+)*$/.test(s)) return s.match(/[-+]?\d*\.?\d+/g).map(Number).filter(x => x !== 0).map(r2);
+  try { const v = r2(evalExpr(s)); return v === 0 ? [] : [v]; } catch (e) { return null; }
+}
+function parseAmount(raw) { const t = parseTerms(raw); return t === null ? null : r2(sum(t)); }
+const exprOf = entries => entries.map((e, k) => { const a = fmt(Math.abs(e.amount)).replace(/[\s  ]/g, ""); return (e.amount < 0 ? "-" : k ? "+" : "") + a; }).join("");
 
-// ---------- Auth ----------
-// Toujours « …/Budget/ », même si la page est ouverte via « …/Budget/index.html »
+// Mois : la paie (le 25, le 15 en décembre) fait basculer sur le mois suivant
+const PAIE = m0 => m0 === 11 ? 15 : 25;
+function monthIdForDate(str) {
+  const [y0, m1, d] = str.split("-").map(Number); let y = y0, m = m1 - 1;
+  if (d >= PAIE(m)) { m++; if (m > 11) { m = 0; y++; } }
+  return `${y}-${pad(m + 1)}`;
+}
+const monthLabel = id => { const [y, m] = id.split("-").map(Number); return `${MOIS[m - 1]} ${y}`; };
+function periodOf(id) {
+  const [y, m] = id.split("-").map(Number); const pm = m === 1 ? 12 : m - 1;
+  return `${pad(PAIE(pm - 1))}/${pad(pm)} - ${pad(PAIE(m - 1))}/${pad(m)}`;
+}
+function shiftId(id, k) { let [y, m] = id.split("-").map(Number); m += k; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${pad(m)}`; }
+
+// =================== Données ===================
+// { months:[{ id, name, period, categories:[{ id, name, kind:'income'|'expense', items:[{ id, name, planned, entries:[{ id, amount, note?, date? }] }] }], balances:[{ id, name, amount }] }] }
+let base = store.get("base", null), etag = store.get("etag", null), pending = store.get("pending", []);
+let data = base ? replay(base, pending) : null;
+let sel = null, view = store.get("view", "saisie");
+
+const findM = (d, id) => d.months.find(m => m.id === id);
+const realOf = it => r2(sum(it.entries.map(e => e.amount)));
+function totals(m) {
+  const t = { inP: 0, inR: 0, exP: 0, exR: 0 };
+  m.categories.forEach(c => c.items.forEach(it => {
+    if (c.kind === "income") { t.inP += it.planned; t.inR += realOf(it); } else { t.exP += it.planned; t.exR += realOf(it); }
+  }));
+  for (const k in t) t[k] = r2(t[k]);
+  t.soldeP = r2(t.inP - t.exP); t.soldeR = r2(t.inR - t.exR);
+  t.comptes = r2(sum(m.balances.map(b => b.amount)));
+  return t;
+}
+
+function apply(d, o) {
+  const m = o.m ? findM(d, o.m) : null;
+  const c = m && o.c ? m.categories.find(x => x.id === o.c) : null;
+  const it = c && o.i ? c.items.find(x => x.id === o.i) : null;
+  const ins = (arr, x, at) => arr.splice(at == null ? arr.length : Math.min(at, arr.length), 0, clone(x));
+  switch (o.t) {
+    case "batch": o.ops.forEach(x => apply(d, x)); break;
+    case "addEntry": if (it && !it.entries.some(e => e.id === o.e.id)) ins(it.entries, o.e, o.at); break;
+    case "delEntry": if (it) it.entries = it.entries.filter(e => e.id !== o.e); break;
+    case "setEntry": if (it) { const e = it.entries.find(e => e.id === o.e); if (e) Object.assign(e, o.p); } break;
+    case "setEntries": if (it) it.entries = clone(o.list); break;
+    case "addItem": if (c && !c.items.some(x => x.id === o.item.id)) ins(c.items, o.item, o.at); break;
+    case "delItem": if (c) c.items = c.items.filter(x => x.id !== o.i); break;
+    case "setItem": if (it) Object.assign(it, o.p); break;
+    case "addCat": if (m && !m.categories.some(x => x.id === o.cat.id)) ins(m.categories, o.cat, o.at); break;
+    case "delCat": if (m) m.categories = m.categories.filter(x => x.id !== o.c); break;
+    case "setCat": if (c) Object.assign(c, o.p); break;
+    case "addMonth": if (!findM(d, o.month.id)) { d.months.push(clone(o.month)); d.months.sort((a, b) => a.id < b.id ? -1 : 1); } break;
+    case "delMonth": d.months = d.months.filter(x => x.id !== o.m); break;
+    case "setMonth": if (m) Object.assign(m, o.p); break;
+    case "addBal": if (m && !m.balances.some(b => b.id === o.bal.id)) ins(m.balances, o.bal, o.at); break;
+    case "delBal": if (m) m.balances = m.balances.filter(b => b.id !== o.b); break;
+    case "setBal": if (m) { const b = m.balances.find(b => b.id === o.b); if (b) Object.assign(b, o.p); } break;
+  }
+}
+function replay(b, ops) { const d = clone(b); ops.forEach(o => apply(d, o)); return d; }
+
+// Opération inverse (pour « Annuler »), calculée avant d'appliquer
+function inverse(d, o) {
+  const m = o.m ? findM(d, o.m) : null;
+  const c = m && o.c ? m.categories.find(x => x.id === o.c) : null;
+  const it = c && o.i ? c.items.find(x => x.id === o.i) : null;
+  const old = (obj, p) => { const r = {}; for (const k in p) r[k] = obj ? obj[k] : undefined; return r; };
+  const k = { m: o.m, c: o.c, i: o.i };
+  switch (o.t) {
+    case "batch": { const tmp = clone(d), inv = []; o.ops.forEach(x => { inv.unshift(inverse(tmp, x)); apply(tmp, x); }); return { t: "batch", ops: inv }; }
+    case "addEntry": return { ...k, t: "delEntry", e: o.e.id };
+    case "delEntry": { const at = it ? it.entries.findIndex(e => e.id === o.e) : -1; return at < 0 ? { t: "batch", ops: [] } : { ...k, t: "addEntry", e: it.entries[at], at }; }
+    case "setEntry": return { ...k, t: "setEntry", e: o.e, p: old(it && it.entries.find(e => e.id === o.e), o.p) };
+    case "setEntries": return { ...k, t: "setEntries", list: it ? it.entries : [] };
+    case "addItem": return { m: o.m, c: o.c, t: "delItem", i: o.item.id };
+    case "delItem": { const at = c ? c.items.findIndex(x => x.id === o.i) : -1; return at < 0 ? { t: "batch", ops: [] } : { m: o.m, c: o.c, t: "addItem", item: c.items[at], at }; }
+    case "setItem": return { ...k, t: "setItem", p: old(it, o.p) };
+    case "addCat": return { m: o.m, t: "delCat", c: o.cat.id };
+    case "delCat": { const at = m ? m.categories.findIndex(x => x.id === o.c) : -1; return at < 0 ? { t: "batch", ops: [] } : { m: o.m, t: "addCat", cat: m.categories[at], at }; }
+    case "setCat": return { m: o.m, c: o.c, t: "setCat", p: old(c, o.p) };
+    case "addMonth": return { t: "delMonth", m: o.month.id };
+    case "delMonth": return m ? { t: "addMonth", month: m } : { t: "batch", ops: [] };
+    case "setMonth": return { m: o.m, t: "setMonth", p: old(m, o.p) };
+    case "addBal": return { m: o.m, t: "delBal", b: o.bal.id };
+    case "delBal": { const at = m ? m.balances.findIndex(b => b.id === o.b) : -1; return at < 0 ? { t: "batch", ops: [] } : { m: o.m, t: "addBal", bal: m.balances[at], at }; }
+    case "setBal": return { m: o.m, b: o.b, t: "setBal", p: old(m && m.balances.find(b => b.id === o.b), o.p) };
+  }
+  return { t: "batch", ops: [] };
+}
+
+function dispatch(op, label) {
+  if (!data) return;
+  const inv = clone(inverse(data, op));
+  apply(data, op);
+  pending.push(op); store.set("pending", pending);
+  rerender(); schedulePush();
+  if (label) toast(label, inv);
+}
+
+// =================== Connexion & synchronisation (OneDrive) ===================
 const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, "").replace(/\/?$/, "/");
-let pca, account;
+let pca = null, account = null, itemId = store.get("itemId", null);
+const filePath = () => store.get("path", DEFAULT_PATH);
+const encPath = p => "/" + p.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+
 async function initAuth() {
+  if (LOCAL || !window.msal) return false;
   pca = new msal.PublicClientApplication({
-    auth: { clientId: cfg.clientId, authority: "https://login.microsoftonline.com/consumers", redirectUri: REDIRECT },
+    auth: { clientId: CLIENT_ID, authority: "https://login.microsoftonline.com/consumers", redirectUri: REDIRECT },
     cache: { cacheLocation: "localStorage" }
   });
   await pca.initialize();
   const r = await pca.handleRedirectPromise();
-  account = (r && r.account) || pca.getAllAccounts()[0];
-  if (!account) { showLogin(); return false; }
-  return true;
-}
-function showLogin(err) {
-  $("#main").innerHTML = `<section class="card setup">
-    <h2 style="margin-top:0">Connexion</h2>
-    ${err ? `<p style="color:var(--over)">${esc(err)}</p>` : ""}
-    <button class="btn" id="loginBtn">Se connecter avec Microsoft</button>
-    <label>Adresse à déclarer dans Azure (Authentification → Application monopage), à l'identique :</label>
-    <code style="word-break:break-all;user-select:all">${esc(REDIRECT)}</code>
-    <label>ID d'application utilisé :</label>
-    <code style="user-select:all">${esc(cfg.clientId)}</code>
-  </section>`;
-  $("#loginBtn").onclick = () => pca.loginRedirect({ scopes: SCOPES });
+  account = (r && r.account) || pca.getAllAccounts()[0] || null;
+  return !!account;
 }
 async function token() {
-  try {
-    return (await pca.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
-  } catch (e) {
-    await pca.acquireTokenRedirect({ scopes: SCOPES, account });
-    throw new Error("Reconnexion…");
-  }
+  try { return (await pca.acquireTokenSilent({ scopes: SCOPES, account })).accessToken; }
+  catch (e) { await pca.acquireTokenRedirect({ scopes: SCOPES, account }); throw new Error("Reconnexion…"); }
 }
-async function g(method, url, body) {
-  const res = await fetch(url.startsWith("http") ? url : GRAPH + url, {
-    method, headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined
+async function gfetch(method, url, body, headers) {
+  return fetch(url.startsWith("http") ? url : GRAPH + url, {
+    method, body, headers: Object.assign({ Authorization: "Bearer " + await token() }, headers || {})
   });
-  if (!res.ok) {
-    let msg = res.status + "";
-    try { const j = await res.json(); msg += " – " + (j.error && j.error.message || ""); } catch (e) {}
-    throw new Error(msg);
-  }
-  return res.status === 204 ? null : res.json();
+}
+async function gerr(r) { let m = "Erreur " + r.status; try { const j = await r.json(); if (j.error) m += " – " + j.error.message; } catch (e) {} return new Error(m); }
+
+let syncState = "ok", syncMsg = "", lastSync = store.get("lastSync", null), pushTimer = null, syncing = false;
+function setSync(s, msg) { syncState = s; syncMsg = msg || ""; paintDot(); }
+function paintDot() {
+  const d = $("#dot"); d.className = "dot " + ({ ok: "", sync: "sync", off: "off", err: "err" }[syncState] || "");
+  d.title = syncState === "ok" ? "Synchronisé" : syncState === "sync" ? "Synchronisation…" :
+    syncState === "off" ? `Hors ligne – ${pending.length} modification(s) en attente` : "Erreur : " + syncMsg;
 }
 
-// ---------- Workbook ----------
-let itemId, wbBase, sheets = [], sheet, model, last;
-
-async function openFile() {
-  const path = cfg.filePath.split("/").filter(Boolean).map(encodeURIComponent).join("/");
-  const item = await g("GET", `/me/drive/root:/${path}?$select=id,name`);
-  itemId = item.id;
-  wbBase = `/me/drive/items/${itemId}/workbook`;
-  const ws = await g("GET", `${wbBase}/worksheets?$select=id,name,position`);
-  sheets = ws.value.sort((a, b) => a.position - b.position);
+async function pull() {
+  if (LOCAL || !account) return;
+  setSync("sync");
+  const r = await gfetch("GET", `/me/drive/root:${encPath(filePath())}`);
+  if (r.status === 404) throw Object.assign(new Error("Fichier introuvable : " + filePath()), { notFound: true });
+  if (!r.ok) throw await gerr(r);
+  const meta = await r.json();
+  itemId = meta.id; store.set("itemId", itemId);
+  if (meta.eTag === etag && base) { setSync(pending.length ? "sync" : "ok"); return false; }
+  const url = meta["@microsoft.graph.downloadUrl"];
+  const dr = url ? await fetch(url) : await gfetch("GET", `/me/drive/items/${itemId}/content`);
+  if (!dr.ok) throw await gerr(dr);
+  base = await dr.json(); etag = meta.eTag;
+  store.set("base", base); store.set("etag", etag);
+  data = replay(base, pending);
+  lastSync = new Date().toISOString(); store.set("lastSync", lastSync);
+  if (!sel || !findM(data, sel)) sel = defaultMonth();
+  rerender();
+  return true;
 }
 
-// Jour de paie : le 25, sauf en décembre (le 15).
-const PAIE = m => m === 11 ? 15 : 25;
-
-function defaultSheet() {
-  // Le mois en cours change le jour de la paie : paie du 25/11 → feuille « Décembre »,
-  // paie du 15/12 → feuille « Janvier ».
-  const d = new Date();
-  let m = d.getMonth(), y = d.getFullYear();
-  if (d.getDate() >= PAIE(m)) { m++; if (m > 11) { m = 0; y++; } }
-  const target = y * 12 + m;
-  // Feuilles nommées « Mois Année » ; à défaut de celle du mois en cours, la plus récente avant.
-  const dated = sheets.map(s => {
-    const p = s.name.trim().toLowerCase().match(/^(\S+)\s+(\d{4})$/);
-    const mi = p ? MOIS.findIndex(x => x.toLowerCase() === p[1]) : -1;
-    return { s, k: mi < 0 ? null : +p[2] * 12 + mi };
-  }).filter(x => x.k !== null && x.k <= target).sort((a, b) => b.k - a.k);
-  return dated.length ? dated[0].s : sheets[sheets.length - 1];
-}
-
-function colNum(L) { let n = 0; for (const ch of L) n = n * 26 + ch.charCodeAt(0) - 64; return n; }
-function colLet(n) { let s = ""; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
-function parseAddr(a) {
-  const m = a.split("!").pop().replace(/\$/g, "").match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);
-  return { c1: colNum(m[1]), r1: +m[2], c2: colNum(m[3]), r2: +m[4] };
-}
-const wsUrl = () => `${wbBase}/worksheets/${encodeURIComponent(sheet.id)}`;
-
-async function loadSheet() {
-  const [tables, grid] = await Promise.all([
-    g("GET", `${wsUrl()}/tables?$select=id,name,showTotals,showHeaders`),
-    g("GET", `${wsUrl()}/range(address='${GRID}')?$select=formulas,values`)
-  ]);
-  const reqs = tables.value.map((t, i) => ({ id: String(i), method: "GET",
-    url: `/me/drive/items/${itemId}/workbook/tables/${encodeURIComponent(t.id)}/range?$select=address` }));
-  const addrs = [];
-  for (let i = 0; i < reqs.length; i += 20) {
-    const b = await g("POST", "/$batch", { requests: reqs.slice(i, i + 20) });
-    b.responses.forEach(r => { addrs[+r.id] = r.body && r.body.address; });
-  }
-  buildModel(tables.value, addrs, grid);
-}
-
-function buildModel(tables, addrs, grid) {
-  const F = grid.formulas, V = grid.values;
-  const cell = (r, c) => ({ f: (F[r - 1] || [])[c - 1], v: (V[r - 1] || [])[c - 1] });
-  const cats = [];
-  tables.forEach((t, i) => {
-    if (!addrs[i]) return;
-    const a = parseAddr(addrs[i]);
-    if (a.c2 - a.c1 < 2) return;
-    const head = t.showHeaders !== false ? a.r1 : a.r1 - 1;
-    const end = t.showTotals ? a.r2 - 1 : a.r2;
-    const title = String(cell(head - 1, a.c1).v || t.name.replace(/\d+$/, "")).trim();
-    const rows = [];
-    for (let r = head + 1; r <= end; r++) {
-      const name = String(cell(r, a.c1).v || "").trim();
-      const p = cell(r, a.c1 + 1), re = cell(r, a.c1 + 2);
-      if (!name && !p.v && !re.v) continue;
-      rows.push({ name: name || "(sans nom)", prevAddr: colLet(a.c1 + 1) + r, realAddr: colLet(a.c1 + 2) + r,
-        prev: num(p.v), real: num(re.v), realF: re.f == null ? "" : String(re.f), prevF: p.f == null ? "" : String(p.f) });
-    }
-    cats.push({ title, rows, top: a.r1, left: a.c1 });
-  });
-  cats.sort((x, y) => x.top - y.top || x.left - y.left);
-  // Revenus : lignes sous « Revenu mensuel réel / prévu » jusqu'à « Revenu mensuel total »,
-  // montant dans la colonne juste à droite du libellé. Prévu et réel sont appariés dans l'ordre.
-  const block = label => {
-    for (let r = 0; r < V.length; r++) for (let c = 0; c < V[r].length; c++) {
-      if (!String(V[r][c]).trim().toLowerCase().startsWith(label)) continue;
-      const out = [];
-      for (let k = r + 1; k < V.length; k++) {
-        const name = String(V[k][c] || "").trim();
-        if (!name || name.toLowerCase().startsWith("revenu mensuel total")) break;
-        out.push({ name, addr: colLet(c + 2) + (k + 1), v: num(V[k][c + 1]), f: F[k][c + 1] == null ? "" : String(F[k][c + 1]) });
-      }
-      return out;
-    }
-    return [];
-  };
-  const inR = block("revenu mensuel réel"), inP = block("revenu mensuel prévu");
-  if (inR.length) cats.unshift({ title: "Revenus", income: true, rows: inR.map((x, i) => {
-    const p = inP[i];
-    return { name: x.name, realAddr: x.addr, real: x.v, realF: x.f,
-             prevAddr: p ? p.addr : null, prev: p ? p.v : 0, prevF: p ? p.f : "" };
-  }) });
-  // Indicateurs : on cherche les libellés et on prend le premier nombre à droite.
-  const find = label => {
-    for (let r = 0; r < V.length; r++) for (let c = 0; c < V[r].length; c++)
-      if (String(V[r][c]).trim().toLowerCase().startsWith(label)) {
-        for (let k = c + 1; k < V[r].length; k++) if (typeof V[r][k] === "number") return V[r][k];
-      }
-    return null;
-  };
-  model = {
-    cats, period: String(cell(2, 2).v || "").trim(),
-    prev: find("coût total prévu"), reel: find("coût total réel"), solde: find("solde réel")
-  };
-}
-const num = v => (v === "" || v == null || isNaN(v)) ? 0 : Number(v);
-
-// ---------- Écriture ----------
-function cleanAmount(s) {
-  s = String(s).trim().replace(/\s|€/g, "").replace(/,/g, ".");
-  if (!s) return null;
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
-  const n = Number(s);
-  return n === 0 || isNaN(n) ? null : n;
-}
-function appendFormula(f, n) {
-  const a = Math.abs(n).toString(), sign = n < 0 ? "-" : "+";
-  f = (f || "").trim();
-  if (!f || f === "0" || f === "=0") return n < 0 ? "=-" + a : "=" + a;
-  return (f.startsWith("=") ? f : "=" + f) + sign + a;
-}
-function exprToFormula(s) {
-  s = String(s).trim().replace(/\s|€/g, "").replace(/,/g, ".");
-  if (!s) return "";
-  if (!/^=?[-+]?[\d.+\-*/()]+$/.test(s)) return null;
-  return s.startsWith("=") ? s : "=" + s;
-}
-async function writeCells(changes, label) {
-  // changes: [{addr, formula, old}]
-  document.body.classList.add("busy");
+async function push() {
+  if (LOCAL || !account || syncing || !pending.length) return;
+  if (!navigator.onLine) { setSync("off"); return; }
+  syncing = true; setSync("sync");
   try {
-    for (const c of changes)
-      await g("PATCH", `${wsUrl()}/range(address='${c.addr}')`, { formulas: [[c.formula]] });
-    last = { sheet, changes };
-    await reloadQuiet();
-    toast(label, true);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (!itemId) await pull();
+      const n = pending.length;
+      const body = replay(base, pending.slice(0, n));
+      body.updatedAt = new Date().toISOString();
+      const r = await gfetch("PUT", `/me/drive/items/${itemId}/content`, JSON.stringify(body),
+        Object.assign({ "Content-Type": "application/json" }, etag ? { "If-Match": etag } : {}));
+      if (r.status === 412) { await pull(); continue; }      // modifié ailleurs : on recharge et on rejoue nos modifs
+      if (!r.ok) throw await gerr(r);
+      const meta = await r.json();
+      base = body; etag = meta.eTag; pending = pending.slice(n);
+      store.set("base", base); store.set("etag", etag); store.set("pending", pending);
+      lastSync = new Date().toISOString(); store.set("lastSync", lastSync);
+      break;
+    }
+    setSync(pending.length ? "sync" : "ok");
   } catch (e) {
-    toast("Erreur : " + e.message, false);
-  } finally { document.body.classList.remove("busy"); }
+    setSync(navigator.onLine ? "err" : "off", e.message);
+  } finally {
+    syncing = false;
+    if (pending.length && syncState !== "err") schedulePush();
+  }
 }
-async function undo() {
-  if (!last) return;
-  const { sheet: s, changes } = last; last = null;
-  hideToast();
-  document.body.classList.add("busy");
-  try {
-    for (const c of changes)
-      await g("PATCH", `${wbBase}/worksheets/${encodeURIComponent(s.id)}/range(address='${c.addr}')`, { formulas: [[c.old || ""]] });
-    await reloadQuiet();
-    toast("Annulé", false);
-  } catch (e) { toast("Erreur : " + e.message, false); }
-  finally { document.body.classList.remove("busy"); }
+function schedulePush() { if (LOCAL) { store.set("base", data); pending = []; store.set("pending", []); return; } paintDot(); clearTimeout(pushTimer); pushTimer = setTimeout(push, 700); }
+async function syncNow() { try { await pull(); await push(); if (!pending.length) setSync("ok"); } catch (e) { setSync(navigator.onLine ? "err" : "off", e.message); } }
+window.addEventListener("online", syncNow);
+window.addEventListener("offline", () => setSync("off"));
+document.addEventListener("visibilitychange", () => { if (!document.hidden && account) syncNow(); });
+
+// =================== Mois ===================
+function defaultMonth() {
+  if (!data || !data.months.length) return null;
+  const target = monthIdForDate(todayStr());
+  const ok = data.months.filter(m => m.id <= target);
+  return (ok.length ? ok[ok.length - 1] : data.months[data.months.length - 1]).id;
+}
+const curM = () => data && sel ? findM(data, sel) : null;
+function newMonthFrom(id) {
+  const tpl = data.months.filter(m => m.id < id).pop() || data.months[data.months.length - 1];
+  return {
+    id, name: monthLabel(id), period: periodOf(id),
+    categories: tpl ? tpl.categories.map(c => ({ id: rid(), name: c.name, kind: c.kind,
+      items: c.items.map(it => ({ id: rid(), name: it.name, planned: it.planned, entries: [] })) })) :
+      [{ id: rid(), name: "Revenus", kind: "income", items: [] }],
+    balances: tpl ? tpl.balances.map(b => ({ id: rid(), name: b.name, amount: b.amount })) : []
+  };
+}
+function createMonth(id) {
+  if (findM(data, id)) { sel = id; rerender(); return; }
+  dispatch({ t: "addMonth", month: newMonthFrom(id) }, `${monthLabel(id)} créé`);
+  sel = id; rerender();
 }
 
-// ---------- Rendu ----------
+// =================== Rendu ===================
+let rq = 0;
+function rerender() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; render(); }); }
 function render() {
-  $("#period").textContent = model.period;
-  $("#kPrev").textContent = eur(model.prev);
-  $("#kReel").textContent = eur(model.reel);
-  $("#kSolde").textContent = eur(model.solde);
-  let h = "";
-  model.cats.forEach((c, ci) => {
-    const tp = c.rows.reduce((s, r) => s + r.prev, 0), tr = c.rows.reduce((s, r) => s + r.real, 0);
-    h += `<section class="card"><table>
-      <caption>${esc(c.title)}<span class="sub">${short(tr) || "0,00"} / ${short(tp) || "0,00"}</span></caption>
-      <thead><tr><th>Poste</th><th>Prévu</th><th>Réel</th><th>+ Ajout</th></tr></thead><tbody>`;
-    c.rows.forEach((r, ri) => {
-      const cls = c.income ? "" : r.real > r.prev + 0.005 ? "over" : (r.prev > 0 && r.real > 0 ? "under" : "");
-      h += `<tr data-c="${ci}" data-r="${ri}">
-        <td class="name">${esc(r.name)}</td>
-        <td class="muted">${short(r.prev)}</td>
-        <td class="real ${cls}">${short(r.real)}</td>
-        <td class="add"><input class="num" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Ajouter à ${esc(r.name)}"></td>
-      </tr>`;
+  paintDot();
+  if (!data) return;
+  const ms = data.months;
+  $("#month").innerHTML = ms.slice().reverse().map(m => `<option value="${m.id}"${m.id === sel ? " selected" : ""}>${esc(m.name)}</option>`).join("");
+  const i = ms.findIndex(m => m.id === sel);
+  $("#mPrev").disabled = i <= 0; $("#mNext").disabled = i >= ms.length - 1;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + view));
+  const ak = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k;
+  if (view === "saisie") renderSaisie();
+  else if (view === "tableur") renderTableur();
+  else renderSynthese();
+  if (ak) { const el = document.querySelector(`[data-k="${CSS.escape(ak)}"]`); if (el && el !== document.activeElement) el.focus({ preventScroll: true }); }
+  if ($("#dItem").open) renderItemDialog();
+}
+
+// ---------- Saisie ----------
+const S = { amount: "", sign: 1, note: "", date: todayStr(), c: null, i: null, filter: "" };
+function recentItems(m) {
+  const count = {};
+  data.months.filter(x => x.id <= m.id).slice(-3).forEach(x => x.categories.forEach(c => c.items.forEach(it => {
+    const k = c.name + "\u0001" + it.name; count[k] = (count[k] || 0) + it.entries.length;
+  })));
+  const out = [];
+  m.categories.forEach(c => c.items.forEach(it => { const n = count[c.name + "\u0001" + it.name] || 0; if (n) out.push({ c, it, n }); }));
+  return out.sort((a, b) => b.n - a.n).slice(0, 8);
+}
+function renderSaisie() {
+  const tid = monthIdForDate(S.date || todayStr());
+  const tm = findM(data, tid);
+  if (tm && S.c && !tm.categories.some(c => c.id === S.c)) {
+    // la date a changé de mois : on retrouve le même poste par son nom
+    const oc = findCatAny(S.c), oi = oc && oc.items.find(x => x.id === S.i);
+    const nc = oc && tm.categories.find(c => c.name === oc.name), ni = nc && oi && nc.items.find(x => x.name === oi.name);
+    S.c = nc ? nc.id : null; S.i = ni ? ni.id : null;
+  }
+  const cat = tm && tm.categories.find(c => c.id === S.c);
+  let h = `<div class="saisie"><div class="card pad form">
+    <div class="seg" id="sSign"><button data-s="1" class="${S.sign > 0 ? "on" : ""}">Dépense</button><button data-s="-1" class="${S.sign < 0 ? "on" : ""}">Rentrée / remboursement</button></div>
+    <div class="amount"><input id="sAmt" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(S.amount)}" aria-label="Montant"><b>€</b></div>`;
+  if (!tm) {
+    h += `<div class="banner" style="margin-top:16px"><span>${monthLabel(tid)} n'existe pas encore.</span><button class="btn small" id="sCreate">Créer ${monthLabel(tid)}</button></div>`;
+  } else {
+    const rec = recentItems(tm);
+    if (rec.length) h += `<label class="lb">Récents</label><div class="chips">${rec.map(r =>
+      `<button class="chip${r.it.id === S.i ? " on" : ""}" data-c="${r.c.id}" data-i="${r.it.id}">${esc(r.it.name)}</button>`).join("")}</div>`;
+    h += `<label class="lb">Catégorie</label><div class="chips scroll">${tm.categories.map(c =>
+      `<button class="chip cat${c.id === S.c ? " on" : ""}" data-cat="${c.id}">${esc(c.name)}</button>`).join("")}</div>`;
+    if (cat) h += `<label class="lb">Poste</label><div class="chips">${cat.items.map(it =>
+      `<button class="chip${it.id === S.i ? " on" : ""}" data-c="${cat.id}" data-i="${it.id}">${esc(it.name)}</button>`).join("")}
+      <button class="chip" id="sNewItem">+ Nouveau poste</button></div>`;
+  }
+  h += `<div class="row2"><div><label class="lb" for="sNote">Note (facultatif)</label><input class="field" id="sNote" value="${esc(S.note)}" autocomplete="off" placeholder="Ex. Carrefour"></div>
+    <div><label class="lb" for="sDate">Date</label><input class="field" type="date" id="sDate" value="${esc(S.date)}"></div></div>
+    <div style="margin-top:18px;display:flex;gap:10px;align-items:center"><button class="btn" id="sAdd" style="flex:1;padding:13px">Ajouter</button></div>
+    <div class="muted" style="font-size:13px;margin-top:8px">Enregistré dans <b>${monthLabel(tid)}</b>${tm ? ` (${esc(tm.period)})` : ""}</div>
+  </div>`;
+
+  // Liste des opérations du mois affiché
+  const m = curM();
+  h += `<div class="card ops"><div class="hd"><b>Opérations · ${esc(m.name)}</b>
+    <select id="sFilter" aria-label="Filtrer"><option value="">Toutes les catégories</option>${m.categories.map(c =>
+      `<option value="${c.id}"${c.id === S.filter ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>`;
+  const list = [];
+  m.categories.forEach(c => { if (S.filter && c.id !== S.filter) return; c.items.forEach(it => it.entries.forEach((e, k) => list.push({ c, it, e, k }))); });
+  list.sort((a, b) => (b.e.date || "").localeCompare(a.e.date || "") || (b.e.date ? 0 : (b.e.ts || 0) - (a.e.ts || 0)));
+  if (!list.length) h += `<div class="empty">Aucune opération.</div>`;
+  h += list.slice(0, 400).map(({ c, it, e }) => {
+    const shown = c.kind === "income" ? -e.amount : e.amount;
+    return `<div class="op" data-c="${c.id}" data-i="${it.id}">
+      <div class="t"><div>${esc(it.name)}${e.note ? ` <span class="muted">· ${esc(e.note)}</span>` : ""}</div>
+      <small>${esc(c.name)}${e.date ? " · " + shortDate(e.date) : ""}</small></div>
+      <div class="a${shown < 0 ? " neg" : ""}">${c.kind === "income" ? "+" + fmt(e.amount) : (e.amount < 0 ? "+" + fmt(-e.amount) : "−" + fmt(e.amount))} €</div>
+      <button class="x" data-del="${e.id}" aria-label="Supprimer">✕</button></div>`;
+  }).join("");
+  h += `</div></div>`;
+  $("#v-saisie").innerHTML = h;
+
+  const amt = $("#sAmt");
+  const canAdd = () => { const a = parseAmount(amt.value); $("#sAdd").disabled = !(tm && S.i && a && a !== 0); };
+  amt.oninput = () => { S.amount = amt.value; canAdd(); };
+  amt.onkeydown = e => { if (e.key === "Enter") $("#sAdd").click(); };
+  $("#sNote").oninput = e => S.note = e.target.value;
+  $("#sNote").onkeydown = e => { if (e.key === "Enter") $("#sAdd").click(); };
+  $("#sDate").onchange = e => { S.date = e.target.value || todayStr(); rerender(); };
+  $("#sSign").onclick = e => { const b = e.target.closest("button"); if (b) { S.sign = +b.dataset.s; rerender(); } };
+  $("#sFilter").onchange = e => { S.filter = e.target.value; rerender(); };
+  if ($("#sCreate")) $("#sCreate").onclick = () => createMonth(tid);
+  document.querySelectorAll("#v-saisie .chip[data-cat]").forEach(b => b.onclick = () => { S.c = b.dataset.cat; S.i = null; rerender(); });
+  document.querySelectorAll("#v-saisie .chip[data-i]").forEach(b => b.onclick = () => { S.c = b.dataset.c; S.i = b.dataset.i; rerender(); setTimeout(() => $("#sAmt").focus(), 0); });
+  if ($("#sNewItem")) $("#sNewItem").onclick = () => {
+    const name = prompt("Nom du nouveau poste dans « " + cat.name + " » :"); if (!name || !name.trim()) return;
+    const item = { id: rid(), name: name.trim(), planned: 0, entries: [] };
+    dispatch({ t: "addItem", m: tm.id, c: cat.id, item }, `Poste « ${item.name} » ajouté`); S.i = item.id;
+  };
+  $("#sAdd").onclick = () => {
+    const a = parseAmount(amt.value);
+    if (!tm || !S.i || !a) { amt.focus(); return; }
+    const c = tm.categories.find(x => x.id === S.c), it = c.items.find(x => x.id === S.i);
+    const e = { id: rid(), amount: r2(a * S.sign), date: S.date || todayStr(), ts: Date.now() };
+    if (S.note.trim()) e.note = S.note.trim();
+    S.amount = ""; S.note = "";
+    if (sel !== tm.id) sel = tm.id;
+    dispatch({ t: "addEntry", m: tm.id, c: c.id, i: it.id, e }, `${S.sign > 0 ? "" : "+"}${fmt(Math.abs(a))} € → ${it.name}`);
+  };
+  canAdd();
+  document.querySelectorAll("#v-saisie .op").forEach(row => {
+    row.onclick = ev => {
+      const del = ev.target.closest("[data-del]");
+      if (del) { ev.stopPropagation(); const c = m.categories.find(x => x.id === row.dataset.c), it = c.items.find(x => x.id === row.dataset.i);
+        dispatch({ t: "delEntry", m: m.id, c: c.id, i: it.id, e: del.dataset.del }, `Opération supprimée (${it.name})`); return; }
+      openItem(m.id, row.dataset.c, row.dataset.i);
+    };
+  });
+}
+function findCatAny(cid) { for (const m of data.months) { const c = m.categories.find(x => x.id === cid); if (c) return c; } return null; }
+
+// ---------- Tableur ----------
+let tMode = store.get("tmode", "mois"), openCats = new Set();
+function renderTableur() {
+  const m = curM();
+  let h = `<div class="bar"><div class="seg" id="tMode"><button data-m="mois" class="${tMode === "mois" ? "on" : ""}">Mois</button><button data-m="annee" class="${tMode === "annee" ? "on" : ""}">Tous les mois</button></div>`;
+  if (tMode === "annee") { $("#v-tableur").innerHTML = h + `</div>` + yearTable(); bindTableurCommon(); bindYear(); return; }
+  h += `<input class="periodin" id="tPeriod" data-k="period" value="${esc(m.period)}" aria-label="Période"><span class="grow"></span>
+    <button class="btn ghost small" id="tAddCat">+ Catégorie</button></div>`;
+  const t = totals(m);
+  h += `<div class="summary">
+    <div><span>Revenus réels</span><b>${fmt(t.inR)}</b></div>
+    <div><span>Coût prévu</span><b>${fmt(t.exP)}</b></div>
+    <div><span>Coût réel</span><b>${fmt(t.exR)}</b></div>
+    <div><span>Solde prévu</span><b>${fmt(t.soldeP)}</b></div>
+    <div><span>Solde réel</span><b class="${t.soldeR < 0 ? "over" : ""}">${fmt(t.soldeR)}</b></div>
+    <div><span>Écart</span><b class="${t.soldeR - t.soldeP < 0 ? "over" : "under"}">${signed(t.soldeR - t.soldeP)}</b></div></div>`;
+  h += `<div class="sheets">`;
+  m.categories.forEach(c => {
+    const inc = c.kind === "income";
+    const tp = r2(sum(c.items.map(x => x.planned))), tr = r2(sum(c.items.map(realOf)));
+    h += `<section class="card sheet" data-c="${c.id}"><div class="sh-head">
+      <input data-k="${c.id}:cname" value="${esc(c.name)}" aria-label="Nom de la catégorie">${inc ? `<span class="tag">revenus</span>` : ""}
+      <button class="x" data-delcat="${c.id}" aria-label="Supprimer la catégorie">✕</button></div>
+      <table class="grid"><colgroup><col><col class="c-p"><col class="c-r"><col class="c-e"></colgroup>
+      <thead><tr><th>Poste</th><th>Prévu</th><th>Réel</th><th>Écart</th></tr></thead><tbody>`;
+    c.items.forEach(it => {
+      const r = realOf(it), d = r2(r - it.planned);
+      const cls = d === 0 ? "muted" : (inc ? d > 0 : d < 0) ? "under" : "over";
+      h += `<tr data-i="${it.id}">
+        <td><input class="cell" data-k="${it.id}:name" data-col="name" value="${esc(it.name)}" aria-label="Poste"></td>
+        <td><input class="cell n" data-k="${it.id}:planned" data-col="planned" inputmode="decimal" value="${fmtZ(it.planned)}" data-raw="${esc(it.planned ? String(it.planned).replace(".", ",") : "")}" aria-label="Prévu"></td>
+        <td><div class="realwrap"><input class="cell n" data-k="${it.id}:real" data-col="real" inputmode="decimal" value="${fmtZ(r)}" data-raw="${esc(exprOf(it.entries))}" aria-label="Réel">
+          <button class="cnt" data-open="${it.id}" title="Détail des opérations">${it.entries.length || "+"}</button></div></td>
+        <td class="e ${cls}">${d === 0 ? "" : signed(d)}</td></tr>`;
     });
-    h += `<tr class="total"><td>Total</td><td class="muted">${short(tp)}</td><td>${short(tr)}</td><td></td></tr></tbody></table></section>`;
+    const dd = r2(tr - tp);
+    h += `</tbody><tfoot><tr><td>Total</td><td class="n">${fmt(tp)}</td><td class="n">${fmt(tr)}</td>
+      <td class="n ${dd === 0 ? "" : (inc ? dd > 0 : dd < 0) ? "under" : "over"}">${dd ? signed(dd) : ""}</td></tr></tfoot></table>
+      <button class="addrow" data-additem="${c.id}">+ Poste</button></section>`;
   });
-  $("#main").innerHTML = h;
+  // Comptes
+  h += `<section class="card sheet"><div class="sh-head"><input value="Comptes" disabled style="opacity:1"><span class="muted" style="font-size:13px;margin-right:6px">${fmt(t.comptes)}</span></div>
+    <table class="grid"><colgroup><col><col style="width:34%"><col style="width:44px"></colgroup>
+    <thead><tr><th>Compte</th><th>Solde</th><th></th></tr></thead><tbody>
+    ${m.balances.map(b => `<tr><td><input class="cell" data-k="${b.id}:bname" value="${esc(b.name)}" aria-label="Compte"></td>
+      <td><input class="cell n" data-k="${b.id}:bamt" data-col="bamt" inputmode="decimal" value="${fmt(b.amount)}" data-raw="${String(b.amount).replace(".", ",")}" aria-label="Solde"></td>
+      <td><button class="x" data-delbal="${b.id}" aria-label="Supprimer">✕</button></td></tr>`).join("")}
+    </tbody><tfoot><tr><td>Total</td><td class="n">${fmt(t.comptes)}</td><td></td></tr></tfoot></table>
+    <button class="addrow" id="tAddBal">+ Compte</button></section>`;
+  h += `</div>`;
+  $("#v-tableur").innerHTML = h;
+  bindTableurCommon();
 
-  const addTo = (row, cat, input) => {
-    const n = cleanAmount(input.value);
-    if (n == null) { input.focus(); return; }
-    input.value = "";
-    writeCells([{ addr: row.realAddr, formula: appendFormula(row.realF, n), old: row.realF }],
-      `${n > 0 ? "+" : ""}${short(n)} € → ${cat.title} / ${row.name}`);
+  const mm = m.id;
+  $("#tPeriod").onchange = e => dispatch({ t: "setMonth", m: mm, p: { period: e.target.value.trim() } });
+  $("#tAddCat").onclick = () => {
+    const name = prompt("Nom de la nouvelle catégorie :"); if (!name || !name.trim()) return;
+    dispatch({ t: "addCat", m: mm, cat: { id: rid(), name: name.trim(), kind: "expense", items: [] } }, `Catégorie « ${name.trim()} » ajoutée`);
   };
-
-  document.querySelectorAll("tr[data-c]").forEach(tr => {
-    const c = model.cats[tr.dataset.c], r = c.rows[tr.dataset.r];
-    const inp = tr.querySelector("input");
-    inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } };
-    inp.onchange = () => addTo(r, c, inp);
-    tr.querySelector(".name").onclick = tr.querySelector(".real").onclick = () => openDetail(c, r);
-  });
-}
-function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
-
-function openDetail(c, r) {
-  $("#dlgTitle").textContent = r.name;
-  $("#dlgCat").textContent = `${c.title} · ${sheet.name}`;
-  const expr = r.realF.replace(/^=/, "");
-  const parts = expr ? expr.match(/[-+]?[^-+]+/g) || [] : [];
-  $("#dlgParts").innerHTML = parts.length
-    ? parts.map(p => `<span>${esc(p.replace(/\./g, ","))}</span>`).join("") + `<span><b>= ${short(r.real) || "0,00"}</b></span>`
-    : `<span class="muted">vide</span>`;
-  $("#dlgReal").value = expr.replace(/\./g, ",");
-  $("#dlgPrev").value = r.prevF.replace(/^=/, "").replace(/\./g, ",");
-  $("#dlgPrev").style.display = $("label[for=dlgPrev]").style.display = r.prevAddr ? "" : "none";
-  const d = $("#dlg");
-  d.onclose = () => {
-    if (d.returnValue !== "save") return;
-    const nr = exprToFormula($("#dlgReal").value), np = exprToFormula($("#dlgPrev").value);
-    if (nr === null || np === null) { toast("Formule invalide (chiffres, + - * / uniquement)", false); return; }
-    const norm = f => !f ? "" : (f.startsWith("=") ? f : "=" + f);
-    const ch = [];
-    if (nr !== norm(r.realF)) ch.push({ addr: r.realAddr, formula: nr, old: r.realF });
-    if (r.prevAddr && np !== norm(r.prevF)) ch.push({ addr: r.prevAddr, formula: np, old: r.prevF });
-    if (ch.length) writeCells(ch, `${r.name} mis à jour`);
+  $("#tAddBal").onclick = () => {
+    const bal = { id: rid(), name: "Nouveau compte", amount: 0 };
+    dispatch({ t: "addBal", m: mm, bal }); setTimeout(() => { const el = $(`[data-k="${bal.id}:bname"]`); if (el) { el.focus(); el.select(); } }, 50);
   };
-  ["#dlgReal", "#dlgPrev"].forEach(s => $(s).onkeydown = e => {
-    if (e.key === "Enter") { e.preventDefault(); d.close("save"); }
+  const root = $("#v-tableur");
+  root.querySelectorAll("input[data-k]").forEach(inp => {
+    const [id, f] = inp.dataset.k.split(":");
+    const sec = inp.closest("[data-c]"), cid = sec && sec.dataset.c;
+    if (inp.dataset.raw !== undefined) {
+      inp.onfocus = () => { inp.dataset.shown = inp.value; inp.value = inp.dataset.raw; inp.select(); };
+      inp.onblur = () => { if (inp.value === inp.dataset.raw) inp.value = inp.dataset.shown; };
+    }
+    inp.onkeydown = e => {
+      if (e.key === "Escape") { inp.value = inp.dataset.raw !== undefined ? inp.dataset.raw : inp.defaultValue; inp.blur(); }
+      if (e.key === "Enter") { e.preventDefault(); moveDown(inp); }
+    };
+    inp.onchange = () => {
+      const v = inp.value;
+      if (f === "cname") return v.trim() && dispatch({ t: "setCat", m: mm, c: id, p: { name: v.trim() } });
+      if (f === "name") return v.trim() ? dispatch({ t: "setItem", m: mm, c: cid, i: id, p: { name: v.trim() } }) : (inp.value = inp.defaultValue);
+      if (f === "planned") { const a = parseAmount(v); if (a === null) return bad(inp); return dispatch({ t: "setItem", m: mm, c: cid, i: id, p: { planned: a } }); }
+      if (f === "real") {
+        const terms = parseTerms(v); if (terms === null) return bad(inp);
+        const it = m.categories.find(x => x.id === cid).items.find(x => x.id === id);
+        return dispatch({ t: "setEntries", m: mm, c: cid, i: id, list: rebuildEntries(it.entries, terms) }, `${it.name} : ${fmt(sum(terms))} €`);
+      }
+      if (f === "bname") return v.trim() && dispatch({ t: "setBal", m: mm, b: id, p: { name: v.trim() } });
+      if (f === "bamt") { const a = parseAmount(v); if (a === null) return bad(inp); return dispatch({ t: "setBal", m: mm, b: id, p: { amount: a } }); }
+    };
   });
-  d.returnValue = "";
-  d.showModal();
+  root.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openItem(mm, b.closest("[data-c]").dataset.c, b.dataset.open));
+  root.querySelectorAll("[data-additem]").forEach(b => b.onclick = () => {
+    const item = { id: rid(), name: "Nouveau poste", planned: 0, entries: [] };
+    dispatch({ t: "addItem", m: mm, c: b.dataset.additem, item });
+    setTimeout(() => { const el = $(`[data-k="${item.id}:name"]`); if (el) { el.focus(); el.select(); } }, 50);
+  });
+  root.querySelectorAll("[data-delcat]").forEach(b => b.onclick = () => {
+    const c = m.categories.find(x => x.id === b.dataset.delcat);
+    if (c.items.some(x => x.entries.length) && !confirm(`Supprimer « ${c.name} » et toutes ses opérations ?`)) return;
+    dispatch({ t: "delCat", m: mm, c: c.id }, `Catégorie « ${c.name} » supprimée`);
+  });
+  root.querySelectorAll("[data-delbal]").forEach(b => b.onclick = () => dispatch({ t: "delBal", m: mm, b: b.dataset.delbal }, "Compte supprimé"));
+}
+function bad(inp) { inp.style.outline = "2px solid var(--danger)"; toast("Montant invalide (chiffres et + − × ÷ uniquement)"); setTimeout(() => inp.style.outline = "", 1500); }
+function moveDown(inp) {
+  const all = [...document.querySelectorAll(`#v-tableur input[data-col="${inp.dataset.col}"]`)];
+  const nx = all[all.indexOf(inp) + 1];
+  inp.blur(); if (nx) setTimeout(() => nx.focus(), 0);
+}
+// garde notes et dates des opérations dont le montant n'a pas changé
+function rebuildEntries(old, terms) {
+  const pool = old.slice();
+  return terms.map(a => { const k = pool.findIndex(e => e.amount === a); if (k >= 0) return pool.splice(k, 1)[0]; return { id: rid(), amount: a }; });
+}
+function bindTableurCommon() {
+  $("#tMode").onclick = e => { const b = e.target.closest("button"); if (b) { tMode = b.dataset.m; store.set("tmode", tMode); rerender(); } };
+}
+function yearTable() {
+  const ms = data.months;
+  const cats = []; const seen = new Set();
+  ms.slice().reverse().forEach(m => m.categories.forEach(c => { if (!seen.has(c.name)) { seen.add(c.name); cats.push({ name: c.name, kind: c.kind }); } }));
+  const order = (curM() || ms[ms.length - 1]).categories.map(c => c.name);
+  cats.sort((a, b) => (order.indexOf(a.name) + 1 || 999) - (order.indexOf(b.name) + 1 || 999));
+  const cell = (v, m) => `<td class="${m.id === sel ? "cur" : ""}">${fmtZ(v)}</td>`;
+  let h = `<div class="card yearwrap" id="yearWrap"><table class="year"><thead><tr><th class="lbl">Catégorie</th>${ms.map(m =>
+    `<th data-m="${m.id}" class="${m.id === sel ? "cur" : ""}">${esc(m.name.replace(/ (\d{2})(\d{2})$/, " $2"))}</th>`).join("")}</tr></thead><tbody>`;
+  cats.forEach(cat => {
+    const open = openCats.has(cat.name);
+    h += `<tr class="cat${open ? " open" : ""}" data-cat="${esc(cat.name)}"><td class="lbl">${esc(cat.name)}</td>${ms.map(m => {
+      const c = m.categories.find(x => x.name === cat.name); return cell(c ? sum(c.items.map(realOf)) : 0, m); }).join("")}</tr>`;
+    if (open) {
+      const names = []; ms.forEach(m => { const c = m.categories.find(x => x.name === cat.name); if (c) c.items.forEach(it => { if (!names.includes(it.name)) names.push(it.name); }); });
+      names.forEach(n => h += `<tr class="sub"><td class="lbl">${esc(n)}</td>${ms.map(m => {
+        const c = m.categories.find(x => x.name === cat.name), it = c && c.items.find(x => x.name === n); return cell(it ? realOf(it) : 0, m); }).join("")}</tr>`);
+    }
+  });
+  const T = ms.map(totals);
+  h += `<tr class="tot"><td class="lbl">Dépenses réelles</td>${T.map((t, k) => cell(t.exR, ms[k])).join("")}</tr>
+    <tr class="tot"><td class="lbl">Dépenses prévues</td>${T.map((t, k) => cell(t.exP, ms[k])).join("")}</tr>
+    <tr class="tot"><td class="lbl">Solde réel</td>${T.map((t, k) => `<td class="${ms[k].id === sel ? "cur " : ""}${t.soldeR < 0 ? "over" : ""}">${fmtZ(t.soldeR)}</td>`).join("")}</tr>
+    <tr class="tot"><td class="lbl">Total comptes</td>${T.map((t, k) => cell(t.comptes, ms[k])).join("")}</tr>`;
+  return h + `</tbody></table></div><p class="muted" style="font-size:13px;margin:10px 4px">Montants réels. Touchez une catégorie pour voir ses postes, un mois pour l'ouvrir.</p>`;
+}
+function bindYear() {
+  const w = $("#yearWrap"); if (!w.dataset.scrolled) { const th = w.querySelector("th.cur"); w.scrollLeft = th ? th.offsetLeft - w.clientWidth + th.offsetWidth + 40 : w.scrollWidth; }
+  w.querySelectorAll("thead th[data-m]").forEach(th => th.onclick = () => { sel = th.dataset.m; tMode = "mois"; store.set("tmode", tMode); rerender(); });
+  w.querySelectorAll("tr.cat").forEach(tr => tr.onclick = () => { const n = tr.dataset.cat; openCats.has(n) ? openCats.delete(n) : openCats.add(n); const sl = w.scrollLeft; renderTableur(); $("#yearWrap").scrollLeft = sl; });
 }
 
-let tTimer;
-function toast(msg, canUndo) {
-  $("#toastMsg").textContent = msg;
-  $("#toastUndo").style.display = canUndo ? "" : "none";
-  $("#toast").classList.add("show");
-  clearTimeout(tTimer); tTimer = setTimeout(hideToast, 6000);
+// ---------- Synthèse ----------
+function renderSynthese() {
+  const m = curM(), t = totals(m);
+  const pct = t.exP ? Math.round(t.exR / t.exP * 100) : 0;
+  let h = `<div class="syn"><div class="tiles">
+    <div class="card tile"><span>Revenus réels</span><b>${eur(t.inR)}</b><small>prévu ${eur(t.inP)}</small></div>
+    <div class="card tile"><span>Dépenses réelles</span><b>${eur(t.exR)}</b><small>${pct} % du prévu (${eur(t.exP)})</small></div>
+    <div class="card tile"><span>Solde réel</span><b class="${t.soldeR < 0 ? "over" : ""}">${eur(t.soldeR)}</b><small>prévu ${eur(t.soldeP)}</small></div>
+    <div class="card tile"><span>Total comptes</span><b>${eur(t.comptes)}</b><small>${m.balances.map(b => esc(b.name.trim())).join(" · ")}</small></div>
+  </div><div class="syn2">`;
+  const cats = m.categories.filter(c => c.kind !== "income").map(c => ({ c, p: r2(sum(c.items.map(x => x.planned))), r: r2(sum(c.items.map(realOf))) }))
+    .filter(x => x.p || x.r).sort((a, b) => b.r - a.r);
+  h += `<div><h2 class="sec">Par catégorie · réel / prévu</h2><div class="card meters">${cats.map(x => {
+    const max = Math.max(x.p, x.r) || 1, over = x.r > x.p + 0.005;
+    return `<div class="meter"><div class="l"><b>${esc(x.c.name)}</b><span>${fmt(x.r)} / ${fmt(x.p)} €</span></div>
+      <div class="track"><div class="fill${over ? " over" : ""}" style="width:${(x.r / max * 100).toFixed(1)}%"></div>${x.p ? `<div class="tick" style="left:calc(${(x.p / max * 100).toFixed(1)}% - 1px)"></div>` : ""}</div>
+      ${over ? `<div class="flag">▲ dépassé de ${fmt(x.r - x.p)} €</div>` : ""}</div>`;
+  }).join("") || `<div class="empty">Rien ce mois-ci.</div>`}</div></div>`;
+  // Top postes
+  const items = []; m.categories.filter(c => c.kind !== "income").forEach(c => c.items.forEach(it => { const r = realOf(it); if (r > 0) items.push({ c, it, r }); }));
+  items.sort((a, b) => b.r - a.r);
+  h += `<div><h2 class="sec">Dépenses mensuelles</h2><div class="card chart" id="chart"></div>
+    <h2 class="sec">Plus gros postes</h2><div class="card ops">${items.slice(0, 6).map(x =>
+      `<div class="op" data-c="${x.c.id}" data-i="${x.it.id}"><div class="t"><div>${esc(x.it.name)}</div><small>${esc(x.c.name)} · ${x.it.entries.length} opération(s)</small></div><div class="a">${eur(x.r)}</div></div>`).join("")
+      || `<div class="empty">Aucune dépense.</div>`}</div></div></div></div>`;
+  $("#v-synthese").innerHTML = h;
+  drawChart();
+  document.querySelectorAll("#v-synthese .op").forEach(r => r.onclick = () => openItem(m.id, r.dataset.c, r.dataset.i));
 }
-function hideToast() { $("#toast").classList.remove("show"); }
-$("#toastUndo").onclick = undo;
+function drawChart() {
+  const box = $("#chart"), ms = data.months.slice(-13);
+  const W = Math.max(320, box.clientWidth - 12), H = 240, L = 44, B = 26, T = 12;
+  const vals = ms.map(m => totals(m).exR), max = Math.max(...vals, 1);
+  const step = [50, 100, 200, 250, 500, 1000, 2000].find(s => max / s <= 5) || 5000, top = Math.ceil(max / step) * step;
+  const y = v => T + (H - T - B) * (1 - v / top), bw = (W - L) / ms.length;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dépenses réelles par mois"><g class="grid">`;
+  for (let v = 0; v <= top; v += step) s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v >= 1000 ? (v / 1000).toLocaleString("fr-FR") + " k" : v}</text>`;
+  s += `</g>`;
+  ms.forEach((m, k) => {
+    const x = L + k * bw + bw * 0.18, w = Math.max(4, bw * 0.64), v = vals[k], yy = y(v), hgt = Math.max(0, H - B - yy);
+    const rr = Math.min(4, w / 2, hgt);
+    s += `<path class="b${m.id === sel ? " sel" : ""}" data-k="${k}" d="M${x},${H - B} V${yy + rr} q0,-${rr} ${rr},-${rr} h${w - 2 * rr} q${rr},0 ${rr},${rr} V${H - B} Z"/>`;
+    s += `<rect class="hit" data-k="${k}" x="${L + k * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent"/>`;
+    s += `<text x="${L + k * bw + bw / 2}" y="${H - 8}" text-anchor="middle">${MOIS[+m.id.slice(5) - 1].slice(0, 3)}${k === 0 || m.id.endsWith("-01") ? " " + m.id.slice(2, 4) : ""}</text>`;
+  });
+  box.innerHTML = s + `</svg><div class="tip" id="tip"></div>`;
+  box.querySelectorAll("path.b").forEach(p => { p.style.fill = p.classList.contains("sel") ? "var(--bar)" : "var(--bar-dim)"; });
+  const tip = $("#tip");
+  box.querySelectorAll("rect.hit").forEach(r => {
+    const k = +r.dataset.k, m = ms[k], t = totals(m);
+    r.onmouseenter = r.ontouchstart = () => {
+      const bar = box.querySelector(`path[data-k="${k}"]`), bb = bar.getBoundingClientRect(), cb = box.getBoundingClientRect();
+      tip.innerHTML = `<b>${esc(m.name)}</b><br>Dépenses ${eur(t.exR)}<br>Prévu ${eur(t.exP)}`;
+      tip.style.left = (bb.left - cb.left + bb.width / 2) + "px"; tip.style.top = (bb.top - cb.top - 6) + "px"; tip.style.display = "block";
+      bar.style.fill = "var(--bar)";
+    };
+    r.onmouseleave = () => { tip.style.display = "none"; const bar = box.querySelector(`path[data-k="${k}"]`); if (m.id !== sel) bar.style.fill = "var(--bar-dim)"; };
+    r.onclick = () => { sel = m.id; rerender(); };
+  });
+}
 
-function showSetup(err) {
-  $("#main").innerHTML = `<section class="card setup">
-    <h2 style="margin-top:0">Réglages</h2>
-    ${err ? `<p style="color:var(--over)">${esc(err)}</p>` : ""}
-    <label for="sPath">Chemin du fichier dans OneDrive</label>
-    <input id="sPath" value="${esc(cfg.filePath)}">
-    <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn" id="sSave">Enregistrer</button>
-      ${account ? `<button class="btn ghost" id="sOut">Se déconnecter</button>` : ""}
+// ---------- Détail d'un poste ----------
+let D = null;
+function openItem(mid, cid, iid) { D = { m: mid, c: cid, i: iid }; renderItemDialog(); if (!$("#dItem").open) $("#dItem").showModal(); }
+function renderItemDialog() {
+  const m = findM(data, D.m), c = m && m.categories.find(x => x.id === D.c), it = c && c.items.find(x => x.id === D.i);
+  if (!it) { $("#dItem").close(); return; }
+  const k = { m: m.id, c: c.id, i: it.id };
+  const ak = document.activeElement && document.activeElement.dataset.k;
+  $("#dItemBody").innerHTML = `<h3>${esc(it.name)}</h3><div class="muted">${esc(c.name)} · ${esc(m.name)}</div>
+    <div class="kv"><span>Prévu</span><b>${eur(it.planned)}</b><span>Réel</span><b>${eur(realOf(it))}</b></div>
+    <label class="lb">Opérations (${it.entries.length})</label>
+    <div class="ents">${it.entries.map(e => `<div class="ent" data-e="${e.id}">
+      <input class="n" data-k="d:${e.id}:a" inputmode="decimal" value="${String(e.amount).replace(".", ",")}" aria-label="Montant">
+      <input data-k="d:${e.id}:n" value="${esc(e.note || "")}" placeholder="Note" aria-label="Note">
+      <input class="d" data-k="d:${e.id}:d" type="date" value="${esc(e.date || "")}" aria-label="Date">
+      <button class="x" data-del aria-label="Supprimer">✕</button></div>`).join("") || `<div class="muted" style="padding:8px 2px">Aucune opération.</div>`}</div>
+    <div class="ent" style="margin-top:12px"><input class="n" id="dNewA" inputmode="decimal" placeholder="Montant" aria-label="Nouveau montant">
+      <input id="dNewN" placeholder="Note" aria-label="Nouvelle note"><input class="d" id="dNewD" type="date" value="${todayStr()}" aria-label="Date">
+      <button class="x" id="dNewAdd" aria-label="Ajouter" style="color:var(--accent);font-size:22px">+</button></div>
+    <div class="acts"><button class="btn danger" id="dDelItem">Supprimer le poste</button><span class="sp"></span><button class="btn" id="dClose">Fermer</button></div>`;
+  const body = $("#dItemBody");
+  body.querySelectorAll(".ent[data-e]").forEach(row => {
+    const eid = row.dataset.e, [a, n, d] = row.querySelectorAll("input");
+    a.onchange = () => { const v = parseAmount(a.value); if (v === null || v === 0) return bad(a); dispatch({ ...k, t: "setEntry", e: eid, p: { amount: v } }); };
+    n.onchange = () => dispatch({ ...k, t: "setEntry", e: eid, p: { note: n.value.trim() || undefined } });
+    d.onchange = () => dispatch({ ...k, t: "setEntry", e: eid, p: { date: d.value || undefined } });
+    row.querySelector("[data-del]").onclick = () => dispatch({ ...k, t: "delEntry", e: eid }, `Opération supprimée (${it.name})`);
+  });
+  const add = () => {
+    const v = parseAmount($("#dNewA").value); if (!v) return $("#dNewA").focus();
+    const e = { id: rid(), amount: v, date: $("#dNewD").value || undefined, ts: Date.now() };
+    if ($("#dNewN").value.trim()) e.note = $("#dNewN").value.trim();
+    dispatch({ ...k, t: "addEntry", e }, `${fmt(v)} € → ${it.name}`);
+    setTimeout(() => $("#dNewA") && $("#dNewA").focus(), 30);
+  };
+  $("#dNewAdd").onclick = add;
+  $("#dNewA").onkeydown = $("#dNewN").onkeydown = e => { if (e.key === "Enter") add(); };
+  $("#dClose").onclick = () => $("#dItem").close();
+  $("#dDelItem").onclick = () => {
+    if (it.entries.length && !confirm(`Supprimer « ${it.name} » et ses ${it.entries.length} opération(s) ?`)) return;
+    $("#dItem").close(); dispatch({ t: "delItem", m: m.id, c: c.id, i: it.id }, `Poste « ${it.name} » supprimé`);
+  };
+  if (ak) { const el = body.querySelector(`[data-k="${CSS.escape(ak)}"]`); if (el) el.focus(); }
+}
+$("#dItem").addEventListener("click", e => { if (e.target === $("#dItem")) $("#dItem").close(); });
+
+// ---------- Réglages ----------
+function openSettings() {
+  const m = curM(), nextId = data && data.months.length ? shiftId(data.months[data.months.length - 1].id, 1) : monthIdForDate(todayStr());
+  $("#dSetBody").innerHTML = `<h3>Réglages</h3>
+    <div class="kv"><span>Compte</span><b>${esc(account ? account.username : LOCAL ? "test local" : "non connecté")}</b>
+      <span>Synchronisation</span><b>${syncState === "ok" ? "à jour" : syncState === "off" ? "hors ligne" : syncState === "sync" ? "en cours" : "erreur"}${pending.length ? ` · ${pending.length} en attente` : ""}</b>
+      <span>Dernière synchro</span><b>${lastSync ? new Date(lastSync).toLocaleString("fr-FR") : "–"}</b></div>
+    ${syncState === "err" ? `<p class="over" style="font-size:13px">${esc(syncMsg)}</p>` : ""}
+    <label class="lb" for="pPath">Fichier de données dans OneDrive</label><input class="field" id="pPath" value="${esc(filePath())}">
+    <label class="lb">Mois</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn ghost small" id="pNew">Créer ${monthLabel(nextId)}</button>
+      ${m ? `<button class="btn danger small" id="pDelM">Supprimer ${esc(m.name)}</button>` : ""}
     </div>
-    <label>Adresse déclarée dans Azure :</label>
-    <code style="word-break:break-all;user-select:all">${esc(REDIRECT)}</code>
-    <label>ID d'application :</label>
-    <code style="user-select:all">${esc(cfg.clientId)}</code>
-  </section>`;
-  $("#sSave").onclick = () => {
-    cfg = Object.assign(cfg, { filePath: $("#sPath").value.trim() });
-    saveCfg(cfg); location.reload();
+    <label class="lb">Données</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn ghost small" id="pXlsx">Exporter en Excel</button>
+      <button class="btn ghost small" id="pSync">Synchroniser maintenant</button>
+    </div>
+    <div class="acts">${account ? `<button class="btn danger" id="pOut">Se déconnecter</button>` : ""}<span class="sp"></span><button class="btn" id="pClose">Fermer</button></div>`;
+  $("#pClose").onclick = () => {
+    const p = $("#pPath").value.trim();
+    if (p && p !== filePath()) { store.set("path", p); store.set("etag", null); store.set("itemId", null); location.reload(); return; }
+    $("#dSet").close();
   };
-  const out = $("#sOut");
-  if (out) out.onclick = () => pca.logoutRedirect({ account });
+  $("#pNew").onclick = () => { $("#dSet").close(); createMonth(nextId); };
+  if ($("#pDelM")) $("#pDelM").onclick = () => {
+    if (!confirm(`Supprimer définitivement ${m.name} ?`)) return;
+    $("#dSet").close(); const id = m.id; sel = null; dispatch({ t: "delMonth", m: id }, `${m.name} supprimé`); sel = defaultMonth(); rerender();
+  };
+  $("#pXlsx").onclick = exportXlsx;
+  $("#pSync").onclick = async () => { await syncNow(); openSettings(); };
+  if ($("#pOut")) $("#pOut").onclick = () => { ["base", "etag", "pending", "itemId"].forEach(k => store.set(k, null)); pca.logoutRedirect({ account }); };
+  if (!$("#dSet").open) $("#dSet").showModal();
+}
+function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); }
+async function exportXlsx() {
+  try {
+    if (!window.XLSX) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+    const wb = XLSX.utils.book_new();
+    data.months.slice().reverse().forEach(m => {
+      const t = totals(m), rows = [[`Budget – ${m.name} (${m.period})`], [],
+        ["Revenus réels", t.inR, "", "Coût prévu", t.exP], ["Solde réel", t.soldeR, "", "Coût réel", t.exR], []];
+      m.categories.forEach(c => {
+        rows.push([c.name, "Prévu", "Réel", "Écart", "Détail"]);
+        c.items.forEach(it => rows.push([it.name, it.planned, realOf(it), r2(realOf(it) - it.planned), exprOf(it.entries)]));
+        rows.push(["Total", r2(sum(c.items.map(x => x.planned))), r2(sum(c.items.map(realOf)))], []);
+      });
+      rows.push(["Comptes", "Solde"]); m.balances.forEach(b => rows.push([b.name, b.amount]));
+      const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = [{ wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 50 }];
+      XLSX.utils.book_append_sheet(wb, ws, m.name.slice(0, 31));
+    });
+    XLSX.writeFile(wb, `Budget ${todayStr()}.xlsx`);
+  } catch (e) { toast("Export impossible : " + (e.message || "chargement")); }
 }
 
-async function reloadQuiet() { await loadSheet(); render(); }
-async function selectSheet(s) {
-  sheet = s; $("#month").value = s.id;
-  $("#main").innerHTML = `<div class="empty">Chargement de ${esc(s.name)}…</div>`;
-  try { await reloadQuiet(); } catch (e) { $("#main").innerHTML = `<div class="empty">Erreur : ${esc(e.message)}</div>`; }
+// ---------- Toast ----------
+let tTimer, undoOp = null;
+function toast(msg, inv) {
+  undoOp = inv || null;
+  $("#toastMsg").textContent = msg; $("#toastUndo").style.display = inv ? "" : "none";
+  $("#toast").classList.add("show"); clearTimeout(tTimer); tTimer = setTimeout(() => $("#toast").classList.remove("show"), 5000);
+}
+$("#toastUndo").onclick = () => { $("#toast").classList.remove("show"); if (undoOp) { const o = undoOp; undoOp = null; dispatch(o); toast("Annulé"); } };
+
+// =================== Démarrage ===================
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { view = b.dataset.v; store.set("view", view); rerender(); window.scrollTo(0, 0); });
+$("#month").onchange = e => { sel = e.target.value; rerender(); };
+$("#mPrev").onclick = () => { const ms = data.months, i = ms.findIndex(m => m.id === sel); if (i > 0) { sel = ms[i - 1].id; rerender(); } };
+$("#mNext").onclick = () => { const ms = data.months, i = ms.findIndex(m => m.id === sel); if (i < ms.length - 1) { sel = ms[i + 1].id; rerender(); } };
+$("#setBtn").onclick = () => data && openSettings();
+let resizeT; window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (view === "synthese" && data) drawChart(); }, 150); });
+
+function showLogin(msg) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
+  $("#v-saisie").classList.add("on");
+  $("#v-saisie").innerHTML = `<div class="card pad login"><h2>Budget</h2><p>Connecte-toi avec ton compte Microsoft pour accéder à tes comptes (fichier OneDrive).</p>
+    ${msg ? `<p class="over">${esc(msg)}</p>` : ""}<button class="btn" id="loginBtn">Se connecter avec Microsoft</button></div>`;
+  $("#loginBtn").onclick = () => pca.loginRedirect({ scopes: SCOPES });
+}
+function showError(msg, notFound) {
+  $("#v-saisie").classList.add("on");
+  $("#v-saisie").innerHTML = `<div class="card pad login"><h2>Données introuvables</h2><p class="over">${esc(msg)}</p>
+    ${notFound ? `<p>Vérifie le chemin du fichier, ou crée un budget vide.</p><button class="btn" id="mkEmpty">Créer un budget vide</button>` : ""}</div>`;
+  if (notFound) $("#mkEmpty").onclick = async () => {
+    const id = monthIdForDate(todayStr());
+    const empty = { version: 1, months: [{ id, name: monthLabel(id), period: periodOf(id), categories: [{ id: rid(), name: "Revenus", kind: "income", items: [] }], balances: [] }] };
+    const r = await gfetch("PUT", `/me/drive/root:${encPath(filePath())}:/content`, JSON.stringify(empty), { "Content-Type": "application/json" });
+    if (!r.ok) return showError((await gerr(r)).message);
+    location.reload();
+  };
 }
 
 async function start() {
-  $("#settingsBtn").onclick = () => showSetup();
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (LOCAL) {
+    data = store.get("base", null);
+    if (!data) { data = await (await fetch("budget.json")).json(); store.set("base", data); }
+    sel = defaultMonth(); rerender(); return;
+  }
+  let signed = false;
+  try { signed = await initAuth(); } catch (e) { if (!data) return showLogin("Connexion : " + e.message); }
+  if (data) { sel = defaultMonth(); rerender(); }        // affichage immédiat depuis le cache
+  if (!signed) { if (!data) showLogin(); else setSync("err", "Non connecté – touchez ⚙"); return; }
   try {
-    if (!await initAuth()) return;
-  } catch (e) { showLogin("Connexion : " + e.message); return; }
-  try {
-    await openFile();
-  } catch (e) { showSetup("Fichier : " + e.message); return; }
-  $("#month").innerHTML = sheets.slice().reverse().map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
-  $("#month").onchange = () => selectSheet(sheets.find(s => s.id === $("#month").value));
-  $("#refresh").onclick = () => selectSheet(sheet);
-  await selectSheet(defaultSheet());
+    await pull();
+    if (!sel) sel = defaultMonth();
+    rerender();
+    if (pending.length) push(); else setSync("ok");
+  } catch (e) {
+    if (!data) return showError(e.message, e.notFound);
+    setSync(navigator.onLine ? "err" : "off", e.message);
+  }
 }
 start();
 </script>
