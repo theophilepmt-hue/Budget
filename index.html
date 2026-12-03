@@ -159,7 +159,10 @@ table.grid th { font-size: 11px; font-weight: 600; text-transform: uppercase; le
 table.grid th:first-child { text-align: left; }
 table.grid td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 0; height: 36px; }
 table.grid td:last-child { border-right: 0; }
-table.grid col.c-p { width: 22%; } table.grid col.c-r { width: 25%; } table.grid col.c-e { width: 19%; }
+table.grid col.c-p { width: 21%; } table.grid col.c-r { width: 24%; } table.grid col.c-e { width: 18%; } table.grid col.c-x { width: 32px; }
+td.xc { text-align: center; }
+td.xc .x { width: 28px; height: 28px; font-size: 13px; opacity: .55; }
+tr:hover td.xc .x, td.xc .x:focus { opacity: 1; }
 .cell { width: 100%; height: 36px; border: 0; background: transparent; padding: 0 8px; border-radius: 0; }
 .cell:focus { background: var(--cell-focus); }
 .cell.n { text-align: right; font-variant-numeric: tabular-nums; }
@@ -173,7 +176,8 @@ table.grid tfoot td { font-weight: 700; padding: 0 8px; background: var(--head);
 table.grid tfoot td.n { text-align: right; }
 @media (max-width: 520px) {
   table.grid { font-size: 13px; }
-  table.grid col.c-p { width: 21%; } table.grid col.c-r { width: 29%; } table.grid col.c-e { width: 18%; }
+  table.grid col.c-p { width: 20%; } table.grid col.c-r { width: 27%; } table.grid col.c-e { width: 17%; } table.grid col.c-x { width: 26px; }
+  td.xc .x { width: 24px; }
   .cell, table.grid tfoot td, td.e { padding: 0 5px; }
   .cnt { margin-right: 3px; min-width: 20px; }
 }
@@ -492,7 +496,8 @@ function inverse(d, o) {
   const m = o.m ? findM(d, o.m) : null;
   const c = m && o.c ? m.categories.find(x => x.id === o.c) : null;
   const it = c && o.i ? c.items.find(x => x.id === o.i) : null;
-  const old = (obj, p) => { const r = {}; for (const k in p) r[k] = obj ? obj[k] : undefined; return r; };
+  // null (et pas undefined) : sinon la valeur disparaît à la sérialisation JSON et l'annulation ne fait rien
+  const old = (obj, p) => { const r = {}; for (const k in p) r[k] = obj && obj[k] !== undefined ? obj[k] : null; return r; };
   const k = { m: o.m, c: o.c, i: o.i };
   switch (o.t) {
     case "batch": { const tmp = clone(d), inv = []; o.ops.forEach(x => { inv.unshift(inverse(tmp, x)); apply(tmp, x); }); return { t: "batch", ops: inv }; }
@@ -874,8 +879,8 @@ function renderTableur() {
       <input data-k="${c.id}:cname" value="${esc(c.name)}" aria-label="Nom de la catégorie">${inc ? `<span class="tag">revenus</span>` : ""}
       <button class="x" data-hidecat="${c.id}" aria-label="Masquer pour ce mois" title="Masquer pour ce mois seulement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0112 5c6 0 9.5 7 9.5 7a17 17 0 01-3.1 4.1M6.5 6.6A17 17 0 002.5 12s3.5 7 9.5 7a9.6 9.6 0 004.6-1.2M9.9 9.9a3 3 0 004.2 4.2"/></svg></button>
       <button class="x" data-delcat="${c.id}" aria-label="Supprimer la catégorie" title="Supprimer la catégorie">✕</button></div>
-      <table class="grid"><colgroup><col><col class="c-p"><col class="c-r"><col class="c-e"></colgroup>
-      <thead><tr><th>Poste</th><th>Prévu</th><th>Réel</th><th>Écart</th></tr></thead><tbody>`;
+      <table class="grid"><colgroup><col><col class="c-p"><col class="c-r"><col class="c-e"><col class="c-x"></colgroup>
+      <thead><tr><th>Poste</th><th>Prévu</th><th>Réel</th><th>Écart</th><th></th></tr></thead><tbody>`;
     visItems(c).forEach(it => {
       const r = realOf(it), d = ecart(inc, it.planned, r);
       const cls = d === 0 ? "muted" : pn(d);
@@ -884,11 +889,12 @@ function renderTableur() {
         <td><input class="cell n ${neg(it.planned)}" data-k="${it.id}:planned" data-col="planned" inputmode="decimal" value="${fmtZ(it.planned)}" data-raw="${esc(it.planned ? String(it.planned).replace(".", ",") : "")}" aria-label="Prévu"></td>
         <td><div class="realwrap"><input class="cell n ${neg(r)}" data-k="${it.id}:real" data-col="real" inputmode="decimal" value="${fmtZ(r)}" data-raw="${esc(exprOf(it.entries))}" aria-label="Réel">
           <button class="cnt" data-open="${it.id}" title="Détail des opérations">${it.entries.length || "+"}</button></div></td>
-        <td class="e ${cls}">${d === 0 ? "" : signed(d)}</td></tr>`;
+        <td class="e ${cls}">${d === 0 ? "" : signed(d)}</td>
+        <td class="xc"><button class="x" data-hideitem="${it.id}" aria-label="Retirer la ligne" title="Retirer cette ligne pour ce mois">✕</button></td></tr>`;
     });
     const dd = ecart(inc, tp, tr);
     h += `</tbody><tfoot><tr><td>Total</td><td class="n ${neg(tp)}">${fmt(tp)}</td><td class="n ${neg(tr)}">${fmt(tr)}</td>
-      <td class="n ${pn(dd)}">${dd ? signed(dd) : ""}</td></tr></tfoot></table>
+      <td class="n ${pn(dd)}">${dd ? signed(dd) : ""}</td><td></td></tr></tfoot></table>
       <button class="addrow" data-additem="${c.id}">+ Poste</button></section>`;
   });
   // Comptes
@@ -950,6 +956,11 @@ function renderTableur() {
     const c = m.categories.find(x => x.id === b.dataset.delcat);
     if (!confirm(`Supprimer « ${c.name} »${c.items.some(x => x.entries.length) ? " et toutes ses opérations" : ""} ?\n\nElle disparaîtra aussi des mois créés ensuite. Pour la retirer seulement ce mois-ci, utilise plutôt le bouton « masquer » (l'œil barré).`)) return;
     dispatch({ t: "delCat", m: mm, c: c.id }, `Catégorie « ${c.name} » supprimée`);
+  });
+  root.querySelectorAll("[data-hideitem]").forEach(b => b.onclick = () => {
+    const c = m.categories.find(x => x.id === b.closest("[data-c]").dataset.c), it = c.items.find(x => x.id === b.dataset.hideitem);
+    if (it.entries.length && !confirm(`Retirer « ${it.name} » pour ${m.name} ?\n\nSes ${fmt(realOf(it))} € ne seront plus comptés ce mois-ci (ils restent enregistrés si tu réaffiches la ligne).`)) return;
+    dispatch({ t: "setItem", m: mm, c: c.id, i: it.id, p: { hidden: true } }, `« ${it.name} » retiré pour ${m.name}`);
   });
   root.querySelectorAll("[data-hidecat]").forEach(b => b.onclick = () => {
     const c = m.categories.find(x => x.id === b.dataset.hidecat), r = catR(c);
@@ -1296,8 +1307,8 @@ function renderItemDialog() {
   body.querySelectorAll(".ent[data-e]").forEach(row => {
     const eid = row.dataset.e, [a, n, d] = row.querySelectorAll("input");
     a.onchange = () => { const v = parseAmount(a.value); if (v === null || v === 0) return bad(a); dispatch({ ...k, t: "setEntry", e: eid, p: { amount: v } }); };
-    n.onchange = () => dispatch({ ...k, t: "setEntry", e: eid, p: { note: n.value.trim() || undefined } });
-    d.onchange = () => dispatch({ ...k, t: "setEntry", e: eid, p: { date: d.value || undefined } });
+    n.onchange = () => dispatch({ ...k, t: "setEntry", e: eid, p: { note: n.value.trim() || null } });
+    d.onchange = () => dispatch({ ...k, t: "setEntry", e: eid, p: { date: d.value || null } });
     row.querySelector("[data-del]").onclick = () => dispatch({ ...k, t: "delEntry", e: eid }, `Opération supprimée (${it.name})`);
   });
   const add = () => {
