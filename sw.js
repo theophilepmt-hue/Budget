@@ -1,5 +1,5 @@
 // Budget : fonctionne hors ligne (l'appli elle-même ; les données passent par OneDrive).
-const CACHE = "budget-v4";
+const CACHE = "budget-v5";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
   "https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"];
 

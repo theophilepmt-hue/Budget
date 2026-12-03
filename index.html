@@ -1353,7 +1353,7 @@ function openSettings() {
       <button class="btn ghost small" id="pXlsx">Exporter en Excel</button>
       <button class="btn ghost small" id="pSync">Synchroniser maintenant</button>
     </div>
-    <div class="acts">${account ? `<button class="btn danger" id="pOut">Se déconnecter</button>` : ""}<span class="sp"></span><button class="btn" id="pClose">Fermer</button></div>`;
+    <div class="acts">${account ? `<button class="btn danger" id="pOut">Se déconnecter</button>` : LOCAL ? "" : `<button class="btn" id="pIn">Se connecter</button><button class="btn ghost small" id="pReset">Réinitialiser la connexion</button>`}<span class="sp"></span><button class="btn" id="pClose">Fermer</button></div>`;
   $("#pClose").onclick = () => {
     const p = $("#pPath").value.trim();
     if (p && p !== filePath()) { store.set("path", p); store.set("etag", null); store.set("itemId", null); location.reload(); return; }
@@ -1367,6 +1367,8 @@ function openSettings() {
   };
   $("#pXlsx").onclick = exportXlsx;
   $("#pSync").onclick = async () => { await syncNow(); openSettings(); };
+  if ($("#pIn")) $("#pIn").onclick = () => { $("#dSet").close(); login(); };
+  if ($("#pReset")) $("#pReset").onclick = () => { clearMsal(true); location.replace(REDIRECT); };
   if ($("#pOut")) $("#pOut").onclick = () => { ["base", "etag", "pending", "itemId"].forEach(k => store.set(k, null)); pca.logoutRedirect({ account }); };
   if (!$("#dSet").open) $("#dSet").showModal();
 }
@@ -1429,8 +1431,29 @@ function showLogin(msg) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
   $("#v-saisie").classList.add("on");
   $("#v-saisie").innerHTML = `<div class="card pad login"><h2>Budget</h2><p>Connecte-toi avec ton compte Microsoft pour accéder à tes comptes (fichier OneDrive).</p>
-    ${msg ? `<p class="over">${esc(msg)}</p>` : ""}<button class="btn" id="loginBtn">Se connecter avec Microsoft</button></div>`;
-  $("#loginBtn").onclick = () => pca.loginRedirect({ scopes: SCOPES });
+    ${msg ? `<p class="over">${esc(msg)}</p>` : ""}<button class="btn" id="loginBtn">Se connecter avec Microsoft</button>
+    <p style="margin-top:18px"><button class="btn ghost small" id="loginReset">Problème de connexion ? Réinitialiser</button></p></div>`;
+  $("#loginBtn").onclick = login;
+  $("#loginReset").onclick = () => { clearMsal(true); location.replace(REDIRECT); };
+}
+// Efface l'état de connexion MSAL (bloqué si une connexion précédente a été interrompue)
+function clearMsal(all) {
+  [localStorage, sessionStorage].forEach(st => { try {
+    Object.keys(st).filter(k => (all ? /^msal\.|login\.windows|microsoftonline/i : /interaction/i).test(k) || (all && /^[0-9a-f-]{36}/.test(k))).forEach(k => st.removeItem(k));
+  } catch (e) {} });
+}
+async function login() {
+  const b = $("#loginBtn"); if (b) { b.disabled = true; b.textContent = "Connexion…"; }
+  try {
+    if (!pca) await initAuth();
+    await pca.loginRedirect({ scopes: SCOPES, prompt: "select_account" });
+  } catch (e) {
+    if (e && /interaction_in_progress/.test(e.errorCode || e.message)) {      // connexion précédente restée bloquée
+      clearMsal(false);
+      try { await pca.loginRedirect({ scopes: SCOPES, prompt: "select_account" }); return; } catch (e2) { e = e2; }
+    }
+    showLogin("Connexion impossible : " + ((e && (e.errorMessage || e.message)) || e));
+  }
 }
 function showError(msg, notFound) {
   $("#v-saisie").classList.add("on");
@@ -1453,9 +1476,15 @@ async function start() {
     sel = defaultMonth(); rerender(); return;
   }
   let signed = false;
-  try { signed = await initAuth(); } catch (e) { if (!data) return showLogin("Connexion : " + e.message); }
+  let authErr = null;
+  try { signed = await initAuth(); } catch (e) { authErr = (e && (e.errorMessage || e.message)) || String(e); if (/interaction_in_progress/.test(authErr)) clearMsal(false); }
   if (data) { sel = defaultMonth(); rerender(); }        // affichage immédiat depuis le cache
-  if (!signed) { if (!data) showLogin(); else setSync("err", "Non connecté – touchez ⚙"); return; }
+  if (!signed) {
+    if (!data) return showLogin(authErr ? "Connexion : " + authErr : "");
+    setSync("err", "Non connecté – touchez ⚙ puis « Se connecter »" + (authErr ? " (" + authErr + ")" : ""));
+    toast("Non connecté à OneDrive : touche ⚙ puis « Se connecter »");
+    return;
+  }
   try {
     await pull();
     if (!sel) sel = defaultMonth();
