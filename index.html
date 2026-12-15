@@ -549,6 +549,8 @@ function balanceFor(m, c, it) {
 //  - compte courant (nommé « Courant », sinon le 1er) : solde de fin du mois précédent + revenus − dépenses du mois
 //  - autres comptes : solde précédent + versements des postes liés (un poste de revenus lié = retrait du compte)
 // Un montant tapé à la main (manual) remplace le calcul pour ce mois et sert de départ aux mois suivants.
+// un compte renommé avec une précision entre parenthèses (« Epargne LT (investi) ») garde la suite de son solde
+const balKey = b => normName(b.name).replace(/\s*\([^)]*\)$/, "");
 const mainBal = m => m.balances.find(b => /courant/i.test(b.name)) || m.balances[0] || null;
 // Report = solde réel (avec report) du mois précédent ; pas de report avant data.reportFrom
 // (jusque-là, il était compensé à la main dans les montants).
@@ -565,14 +567,14 @@ function balanceValues() {
     const report = on && prevCum !== null ? prevCum : null;
     let cum = r2((report || 0) + monthTotals(m).soldeR);
     m.balances.forEach(b => {
-      const k = normName(b.name);
+      const k = balKey(b);
       if (b === main && on) {                         // compte courant = solde réel avec report, sauf correction à la main
         vals[b.id] = b.manual ? r2(b.amount) : cum;
         if (b.manual) cum = vals[b.id];               // un relevé de banque tapé à la main sert de départ au mois suivant
       } else vals[b.id] = b.manual || !(k in last) ? r2(b.amount) : r2(last[k] + (flow[b.id] || 0));
       next[k] = vals[b.id];
     });
-    map.set(m.id, { vals, report, auto: b => !b.manual && (b === main && on || normName(b.name) in last) });
+    map.set(m.id, { vals, report, auto: b => !b.manual && (b === main && on || balKey(b) in last) });
     prevCum = cum; last = next;
   });
   balMemo = { rev: balRev, data, map };
