@@ -423,6 +423,7 @@ function shiftId(id, k) { let [y, m] = id.split("-").map(Number); m += k; while 
 // { months:[{ id, name, period, categories:[{ id, name, kind:'income'|'expense', hidden?, items:[{ id, name, planned, hidden?, auto?, entries:[{ id, amount, note?, date? }] }] }], balances:[{ id, name, amount }] }],
 //   goals:[{ id, name, target, saved, deadline? }] }
 // hidden : masqué pour CE mois seulement (le mois suivant repart du schéma complet)
+let balRev = 0, balMemo = null;   // calcul des comptes, refait après chaque modification
 let base = store.get("base", null), etag = store.get("etag", null), pending = store.get("pending", []);
 let data = base ? replay(base, pending) : null;
 let sel = null, view = store.get("view", "saisie");
@@ -450,18 +451,26 @@ function catStyle(name) {
 }
 const cc = c => `--cc:${catStyle(c.name).color}`;
 const ci = c => `<span class="ci" style="${cc(c)}">${catStyle(c.name).icon}</span>`;
-function totals(m) {
+function monthTotals(m) {
   const t = { inP: 0, inR: 0, exP: 0, exR: 0 };
   visCats(m).forEach(c => visItems(c).forEach(it => {
     if (c.kind === "income") { t.inP += it.planned; t.inR += realOf(it); } else { t.exP += it.planned; t.exR += realOf(it); }
   }));
   for (const k in t) t[k] = r2(t[k]);
   t.soldeP = r2(t.inP - t.exP); t.soldeR = r2(t.inR - t.exR);
-  t.comptes = r2(sum(m.balances.map(b => b.amount)));
+  return t;
+}
+// report = solde du compte courant à la fin du mois précédent ; cumR / cumP = report + solde du mois
+function totals(m) {
+  const t = monthTotals(m), bv = balanceValues().get(m.id);
+  t.report = bv.report;
+  t.cumR = r2((t.report || 0) + t.soldeR); t.cumP = r2((t.report || 0) + t.soldeP);
+  t.comptes = r2(sum(m.balances.map(b => bv.vals[b.id])));
   return t;
 }
 
 function apply(d, o) {
+  balRev++;
   const m = o.m ? findM(d, o.m) : null;
   const c = m && o.c ? m.categories.find(x => x.id === o.c) : null;
   const it = c && o.i ? c.items.find(x => x.id === o.i) : null;
@@ -487,6 +496,7 @@ function apply(d, o) {
     case "addGoal": d.goals = d.goals || []; if (!d.goals.some(g => g.id === o.goal.id)) ins(d.goals, o.goal, o.at); break;
     case "delGoal": d.goals = (d.goals || []).filter(g => g.id !== o.g); break;
     case "setGoal": { const g = (d.goals || []).find(g => g.id === o.g); if (g) Object.assign(g, o.p); } break;
+    case "setRoot": Object.assign(d, o.p); break;
   }
 }
 function replay(b, ops) { const d = clone(b); ops.forEach(o => apply(d, o)); return d; }
@@ -520,6 +530,7 @@ function inverse(d, o) {
     case "addGoal": return { t: "delGoal", g: o.goal.id };
     case "delGoal": { const gs = d.goals || [], at = gs.findIndex(g => g.id === o.g); return at < 0 ? { t: "batch", ops: [] } : { t: "addGoal", goal: gs[at], at }; }
     case "setGoal": return { t: "setGoal", g: o.g, p: old((d.goals || []).find(g => g.id === o.g), o.p) };
+    case "setRoot": return { t: "setRoot", p: old(d, o.p) };
   }
   return { t: "batch", ops: [] };
 }
@@ -534,32 +545,37 @@ function balanceFor(m, c, it) {
   const n = normName(it.name);
   return m.balances.find(b => normName(b.name) === n) || m.balances.find(b => { const bn = normName(b.name); return bn.length > 4 && (n.includes(bn) || bn.includes(n)); }) || null;
 }
-// Ajoute aux opérations sur les montants la mise à jour des soldes des comptes liés
-const ENTRY_OPS = new Set(["addEntry", "delEntry", "setEntry", "setEntries"]);
-function withLinkedBalances(op) {
-  const subs = op.t === "batch" ? op.ops : [op];
-  if (!subs.length || !subs.every(o => ENTRY_OPS.has(o.t))) return op;
-  const tmp = clone(data); apply(tmp, op);
-  const extra = [];
-  [...new Set(subs.map(o => o.m))].forEach(mid => {
-    const a = findM(data, mid), b = findM(tmp, mid); if (!a || !b) return;
-    const delta = {};
-    a.categories.forEach(c => c.items.forEach(it => {
-      const bal = balanceFor(a, c, it); if (!bal) return;
-      const c2 = b.categories.find(x => x.id === c.id), it2 = c2 && c2.items.find(x => x.id === it.id);
-      const d = r2((it2 ? realOf(it2) : 0) - realOf(it)); if (d) delta[bal.id] = r2((delta[bal.id] || 0) + d);
+// Soldes des comptes, reportés de mois en mois :
+//  - compte courant (nommé « Courant », sinon le 1er) : solde de fin du mois précédent + revenus − dépenses du mois
+//  - autres comptes : solde précédent + versements des postes liés (un poste de revenus lié = retrait du compte)
+// Un montant tapé à la main (manual) remplace le calcul pour ce mois et sert de départ aux mois suivants.
+const mainBal = m => m.balances.find(b => /courant/i.test(b.name)) || m.balances[0] || null;
+function balanceValues() {
+  if (balMemo && balMemo.rev === balRev && balMemo.data === data) return balMemo.map;
+  const map = new Map(); let last = {};               // nom du compte → solde à la fin du mois précédent
+  data.months.forEach(m => {
+    const main = mainBal(m), flow = {}, vals = {}, next = Object.assign({}, last);
+    visCats(m).forEach(c => visItems(c).forEach(it => {
+      const b = balanceFor(m, c, it); if (!b || b === main) return;
+      flow[b.id] = r2((flow[b.id] || 0) + (c.kind === "income" ? -realOf(it) : realOf(it)));
     }));
-    for (const id in delta) if (delta[id]) {
-      const bal = a.balances.find(x => x.id === id);
-      extra.push({ t: "setBal", m: mid, b: id, p: { amount: r2(bal.amount + delta[id]) } });
-    }
+    const soldeR = monthTotals(m).soldeR;
+    m.balances.forEach(b => {
+      const k = normName(b.name);
+      vals[b.id] = b.manual || !(k in last) ? r2(b.amount) : r2(last[k] + (b === main ? soldeR : flow[b.id] || 0));
+      next[k] = vals[b.id];
+    });
+    const mk = main && normName(main.name);
+    map.set(m.id, { vals, report: main && mk in last ? last[mk] : null, auto: b => !b.manual && normName(b.name) in last });
+    last = next;
   });
-  return extra.length ? { t: "batch", ops: [...subs, ...extra] } : op;
+  balMemo = { rev: balRev, data, map };
+  return map;
 }
+const balVal = (m, b) => balanceValues().get(m.id).vals[b.id];
 
 function dispatch(op, label, raw) {
   if (!data) return;
-  if (!raw) op = withLinkedBalances(op);
   const inv = clone(inverse(data, op));
   apply(data, op);
   pending.push(op); store.set("pending", pending);
@@ -685,7 +701,7 @@ function newMonthFrom(id) {
         return n;
       }) })) :
       [{ id: rid(), name: "Revenus", kind: "income", items: [] }],
-    balances: tpl ? tpl.balances.map(b => ({ id: rid(), name: b.name, amount: b.amount })) : []
+    balances: tpl ? tpl.balances.map(b => ({ id: rid(), name: b.name, amount: balVal(tpl, b) })) : []   // le solde se calcule ensuite tout seul
   };
 }
 function createMonth(id) {
@@ -867,8 +883,10 @@ function renderTableur() {
     <div><span>Revenus réels</span><b class="${neg(t.inR)}">${fmt(t.inR)}</b></div>
     <div><span>Coût prévu</span><b class="${neg(t.exP)}">${fmt(t.exP)}</b></div>
     <div><span>Coût réel</span><b class="${neg(t.exR)}">${fmt(t.exR)}</b></div>
-    <div><span>Solde prévu</span><b class="${neg(t.soldeP)}">${fmt(t.soldeP)}</b></div>
-    <div><span>Solde réel</span><b class="${neg(t.soldeR)}">${fmt(t.soldeR)}</b></div>
+    ${t.report !== null ? `<div><span>Report du mois précédent</span><b class="${neg(t.report)}">${fmt(t.report)}</b></div>
+    <div><span>Solde du mois</span><b class="${neg(t.soldeR)}">${fmt(t.soldeR)}</b></div>` : ""}
+    <div><span>Solde prévu</span><b class="${neg(t.cumP)}">${fmt(t.cumP)}</b></div>
+    <div><span>Solde réel${t.report !== null ? " (avec report)" : ""}</span><b class="${neg(t.cumR)}">${fmt(t.cumR)}</b></div>
     <div><span>Écart</span><b class="${pn(t.soldeR - t.soldeP)}">${signed(t.soldeR - t.soldeP)}</b></div></div>`;
   // éléments masqués pour ce mois
   const hid = [];
@@ -905,11 +923,15 @@ function renderTableur() {
   h += `<section class="card sheet"><div class="sh-head"><input value="Comptes" disabled style="opacity:1"><span class="${neg(t.comptes) || "muted"}" style="font-size:13px;margin-right:6px">${fmt(t.comptes)}</span></div>
     <table class="grid"><colgroup><col><col style="width:34%"><col style="width:44px"></colgroup>
     <thead><tr><th>Compte</th><th>Solde</th><th></th></tr></thead><tbody>
-    ${m.balances.map(b => `<tr><td><input class="cell" data-k="${b.id}:bname" value="${esc(b.name)}" aria-label="Compte"></td>
-      <td><input class="cell n ${neg(b.amount)}" data-k="${b.id}:bamt" data-col="bamt" inputmode="decimal" value="${fmt(b.amount)}" data-raw="${String(b.amount).replace(".", ",")}" aria-label="Solde"></td>
-      <td><button class="x" data-delbal="${b.id}" aria-label="Supprimer">✕</button></td></tr>`).join("")}
+    ${m.balances.map(b => { const v = balVal(m, b), canAuto = b.manual && balanceValues().get(m.id).auto({ ...b, manual: false });
+      return `<tr><td><input class="cell" data-k="${b.id}:bname" value="${esc(b.name)}" aria-label="Compte"></td>
+      <td><div class="realwrap"><input class="cell n ${neg(v)}" data-k="${b.id}:bamt" data-col="bamt" inputmode="decimal" value="${fmt(v)}" data-raw="${String(v).replace(".", ",")}" aria-label="Solde">
+        ${canAuto ? `<button class="cnt" data-autobal="${b.id}" title="Montant tapé à la main : revenir au calcul automatique">↺</button>` : ""}</div></td>
+      <td><button class="x" data-delbal="${b.id}" aria-label="Supprimer">✕</button></td></tr>`; }).join("")}
     </tbody><tfoot><tr><td>Total</td><td class="n ${neg(t.comptes)}">${fmt(t.comptes)}</td><td></td></tr></tfoot></table>
-    <button class="addrow" id="tAddBal">+ Compte</button></section>`;
+    <button class="addrow" id="tAddBal">+ Compte</button>
+    <p class="muted" style="font-size:12px;margin:0 12px 12px">Calcul automatique à partir du mois précédent : ${esc(mainBal(m) ? mainBal(m).name : "le compte courant")} + revenus − dépenses ; comptes d'épargne + versements des postes liés.
+      Tape un montant (ex. relevé de banque) pour le corriger : ↺ revient au calcul.</p></section>`;
   h += `</div>`;
   $("#v-tableur").innerHTML = h;
   bindTableurCommon();
@@ -947,7 +969,7 @@ function renderTableur() {
         return dispatch({ t: "setEntries", m: mm, c: cid, i: id, list: rebuildEntries(it.entries, terms) }, `${it.name} : ${fmt(sum(terms))} €`);
       }
       if (f === "bname") return v.trim() && dispatch({ t: "setBal", m: mm, b: id, p: { name: v.trim() } });
-      if (f === "bamt") { const a = parseAmount(v); if (a === null) return bad(inp); return dispatch({ t: "setBal", m: mm, b: id, p: { amount: a } }); }
+      if (f === "bamt") { const a = parseAmount(v); if (a === null) return bad(inp); return dispatch({ t: "setBal", m: mm, b: id, p: { amount: a, manual: true } }); }
     };
   });
   root.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openItem(mm, b.closest("[data-c]").dataset.c, b.dataset.open));
@@ -975,6 +997,7 @@ function renderTableur() {
     const cid = b.dataset.unhide, iid = b.dataset.ui;
     dispatch(iid ? { t: "setItem", m: mm, c: cid, i: iid, p: { hidden: false } } : { t: "setCat", m: mm, c: cid, p: { hidden: false } }, "Réaffiché");
   });
+  root.querySelectorAll("[data-autobal]").forEach(b => b.onclick = () => dispatch({ t: "setBal", m: mm, b: b.dataset.autobal, p: { manual: false } }, "Solde recalculé automatiquement"));
   root.querySelectorAll("[data-delbal]").forEach(b => b.onclick = () => dispatch({ t: "delBal", m: mm, b: b.dataset.delbal }, "Compte supprimé"));
 }
 function bad(inp) { inp.style.outline = "2px solid var(--danger)"; toast("Montant invalide (chiffres et + − × ÷ uniquement)"); setTimeout(() => inp.style.outline = "", 1500); }
@@ -1013,7 +1036,8 @@ function yearTable() {
   const T = ms.map(totals);
   h += `<tr class="tot"><td class="lbl">Dépenses réelles</td>${T.map((t, k) => cell(t.exR, ms[k])).join("")}</tr>
     <tr class="tot"><td class="lbl">Dépenses prévues</td>${T.map((t, k) => cell(t.exP, ms[k])).join("")}</tr>
-    <tr class="tot"><td class="lbl">Solde réel</td>${T.map((t, k) => `<td class="${ms[k].id === sel ? "cur " : ""}${t.soldeR < 0 ? "over" : ""}">${fmtZ(t.soldeR)}</td>`).join("")}</tr>
+    <tr class="tot"><td class="lbl">Solde du mois</td>${T.map((t, k) => cell(t.soldeR, ms[k])).join("")}</tr>
+    <tr class="tot"><td class="lbl">Solde réel (avec report)</td>${T.map((t, k) => cell(t.cumR, ms[k])).join("")}</tr>
     <tr class="tot"><td class="lbl">Total comptes</td>${T.map((t, k) => cell(t.comptes, ms[k])).join("")}</tr>`;
   return h + `</tbody></table></div><p class="muted" style="font-size:13px;margin:10px 4px">Montants réels. Touchez une catégorie pour voir ses postes, un mois pour l'ouvrir.</p>`;
 }
@@ -1031,8 +1055,8 @@ function renderSynthese() {
   const pt = prev && totals(prev), dComptes = pt && pt.comptes ? r2(t.comptes - pt.comptes) : null;
   const rate = t.inR > 0 ? Math.round(t.soldeR / t.inR * 100) : null;
   const rateAvg = before.length ? (() => { const T = before.map(totals).filter(x => x.inR > 0); return T.length ? Math.round(sum(T.map(x => x.soldeR / x.inR * 100)) / T.length) : null; })() : null;
-  let h = `<div class="syn"><div class="hero${t.soldeR < 0 ? " neg" : ""}"><span>Solde réel · ${esc(m.name)}</span><b>${eur(t.soldeR)}</b>
-    <small>prévu <span class="${neg(t.soldeP)}">${eur(t.soldeP)}</span></small>
+  let h = `<div class="syn"><div class="hero${t.cumR < 0 ? " neg" : ""}"><span>Solde réel · ${esc(m.name)}</span><b>${eur(t.cumR)}</b>
+    <small>prévu <span class="${neg(t.cumP)}">${eur(t.cumP)}</span>${t.report !== null ? ` · dont report ${eur(t.report)} et solde du mois <span class="${neg(t.soldeR)}">${eur(t.soldeR)}</span>` : ""}</small>
     <div class="hrow"><div><i>Revenus</i><em>${eur(t.inR)}</em></div><div><i>Dépenses</i><em>${eur(t.exR)}</em></div>
       <div><i>du budget prévu</i><em>${pct} %</em></div></div></div>
     <div class="tiles">
@@ -1152,7 +1176,7 @@ function savingsSection() {
       <div class="muted" style="font-size:13px">prévu ${eur(plan)}${plan ? ` · écart <span class="${pn(now - plan)}">${signed(r2(now - plan))} €</span>` : ""}</div>
       <div class="kv"><span>Total versé (tout l'historique)</span><b class="${neg(total)}">${eur(total)}</b>
         <span>Moyenne / mois (6 derniers mois)</span><b class="${neg(avg)}">${eur(avg)}</b>
-        ${bal ? `<span>Solde « ${esc(bal.name)} »</span><b class="${neg(bal.amount)}">${eur(bal.amount)}</b>` : ""}</div>
+        ${bal ? `<span>Solde « ${esc(bal.name)} »</span><b class="${neg(balVal(m, bal))}">${eur(balVal(m, bal))}</b>` : ""}</div>
       <div class="ga" style="display:flex;gap:8px;margin-top:12px"><button class="btn small" data-sin>+ Verser</button><button class="btn ghost small" data-sout>− Retirer</button></div></div>`;
   }).join("")}</div>`;
   h += `<h2 class="sec">Cumul des versements</h2><div class="card chart" id="chart3"></div>`;
@@ -1394,13 +1418,13 @@ async function exportXlsx() {
     const wb = XLSX.utils.book_new();
     data.months.slice().reverse().forEach(m => {
       const t = totals(m), rows = [[`Budget – ${m.name} (${m.period})`], [],
-        ["Revenus réels", t.inR, "", "Coût prévu", t.exP], ["Solde réel", t.soldeR, "", "Coût réel", t.exR], []];
+        ["Revenus réels", t.inR, "", "Coût prévu", t.exP], ["Solde du mois", t.soldeR, "", "Coût réel", t.exR], ["Report", t.report || 0, "", "Solde réel (avec report)", t.cumR], []];
       visCats(m).forEach(c => {
         rows.push([c.name, "Prévu", "Réel", "Écart", "Détail"]);
         visItems(c).forEach(it => rows.push([it.name, it.planned, realOf(it), r2(realOf(it) - it.planned), exprOf(it.entries)]));
         rows.push(["Total", catP(c), catR(c)], []);
       });
-      rows.push(["Comptes", "Solde"]); m.balances.forEach(b => rows.push([b.name, b.amount]));
+      rows.push(["Comptes", "Solde"]); m.balances.forEach(b => rows.push([b.name, balVal(m, b)]));
       const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = [{ wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 50 }];
       XLSX.utils.book_append_sheet(wb, ws, m.name.slice(0, 31));
     });
@@ -1521,6 +1545,16 @@ function showError(msg, notFound) {
   };
 }
 
+// Passage au calcul automatique des comptes (une seule fois) : les soldes des mois passés, saisis à la main,
+// sont gardés tels quels ; à partir du mois en cours, ils se calculent depuis le mois précédent.
+function migrateBalances() {
+  if (!data || data.balModel === 2) return;
+  const cur = monthIdForDate(todayStr()), ops = [];
+  data.months.forEach(m => { if (m.id < cur) m.balances.forEach(b => { if (!b.manual) ops.push({ t: "setBal", m: m.id, b: b.id, p: { manual: true } }); }); });
+  ops.push({ t: "setRoot", p: { balModel: 2 } });
+  dispatch({ t: "batch", ops });
+}
+
 // Une étape qui ne répond jamais (connexion, réseau) ne doit pas laisser l'appli figée sans rien afficher
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, ko) =>
   setTimeout(() => ko(new Error(`${what} : pas de réponse après ${ms / 1000} s`)), ms))]);
@@ -1538,7 +1572,7 @@ async function start() {
   if (LOCAL) {
     data = store.get("base", null);
     if (!data) { data = await (await fetch("budget.json")).json(); store.set("base", data); }
-    sel = defaultMonth(); rerender(); return;
+    migrateBalances(); sel = defaultMonth(); rerender(); return;
   }
   if (!storageOk()) return showStorageBlocked();
   if (!data) showLoading();                              // rien en cache (ex. premier lancement sur le téléphone)
@@ -1554,6 +1588,7 @@ async function start() {
   }
   try {
     await withTimeout(pull(), 30000, "Lecture du fichier OneDrive");
+    migrateBalances();
     if (!sel) sel = defaultMonth();
     rerender();
     if (pending.length) push(); else setSync("ok");
