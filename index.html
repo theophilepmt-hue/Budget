@@ -1354,14 +1354,14 @@ function openSettings() {
     <label class="lb">Apparence</label>
     <div class="seg" id="pTheme">${Object.entries(THEMES).map(([k, v]) => `<button data-t="${k}" class="${store.get("theme", "auto") === k ? "on" : ""}">${v.replace(" (système)", "")}</button>`).join("")}</div>
     <label class="lb" for="pPath">Fichier de données dans OneDrive</label><input class="field" id="pPath" value="${esc(filePath())}">
-    <label class="lb">Mois</label>
+    ${data ? `<label class="lb">Mois</label>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn ghost small" id="pNew">Créer ${monthLabel(nextId)}</button>
       ${m ? `<button class="btn danger small" id="pDelM">Supprimer ${esc(m.name)}</button>` : ""}
-    </div>
+    </div>` : ""}
     <label class="lb">Données</label>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn ghost small" id="pXlsx">Exporter en Excel</button>
+      ${data ? `<button class="btn ghost small" id="pXlsx">Exporter en Excel</button>` : ""}
       <button class="btn ghost small" id="pSync">Synchroniser maintenant</button>
     </div>
     <div class="acts">${account ? `<button class="btn danger" id="pOut">Se déconnecter</button>` : LOCAL ? "" : `<button class="btn" id="pIn">Se connecter</button><button class="btn ghost small" id="pReset">Réinitialiser la connexion</button>`}<span class="sp"></span><button class="btn" id="pClose">Fermer</button></div>`;
@@ -1370,14 +1370,14 @@ function openSettings() {
     if (p && p !== filePath()) { store.set("path", p); store.set("etag", null); store.set("itemId", null); location.reload(); return; }
     $("#dSet").close();
   };
-  $("#pNew").onclick = () => { $("#dSet").close(); createMonth(nextId); };
+  if ($("#pNew")) $("#pNew").onclick = () => { $("#dSet").close(); createMonth(nextId); };
   $("#pTheme").onclick = e => { const b = e.target.closest("button"); if (b) { setTheme(b.dataset.t); openSettings(); } };
   if ($("#pDelM")) $("#pDelM").onclick = () => {
     if (!confirm(`Supprimer définitivement ${m.name} ?`)) return;
     $("#dSet").close(); const id = m.id; sel = null; dispatch({ t: "delMonth", m: id }, `${m.name} supprimé`); sel = defaultMonth(); rerender();
   };
-  $("#pXlsx").onclick = exportXlsx;
-  $("#pSync").onclick = async () => { await syncNow(); openSettings(); };
+  if ($("#pXlsx")) $("#pXlsx").onclick = exportXlsx;
+  $("#pSync").onclick = async () => { if (!data) { location.reload(); return; } await syncNow(); openSettings(); };
   if ($("#pIn")) $("#pIn").onclick = () => { $("#dSet").close(); login(); };
   if ($("#pReset")) $("#pReset").onclick = () => { clearMsal(true); location.replace(REDIRECT); };
   if ($("#pOut")) $("#pOut").onclick = () => { ["base", "etag", "pending", "itemId"].forEach(k => store.set(k, null)); pca.logoutRedirect({ account }); };
@@ -1411,14 +1411,18 @@ function toast(msg, inv) {
   $("#toastMsg").textContent = msg; $("#toastUndo").style.display = inv ? "" : "none";
   $("#toast").classList.add("show"); clearTimeout(tTimer); tTimer = setTimeout(() => $("#toast").classList.remove("show"), 5000);
 }
-$("#toastUndo").onclick = () => { $("#toast").classList.remove("show"); if (undoOp) { const o = undoOp; undoOp = null; dispatch(o, null, true); toast("Annulé"); } };
+// Toute erreur imprévue est affichée (sinon l'appli reste muette et rien ne répond)
+const errText = e => (e && (e.errorMessage || e.message)) || String(e);
+window.addEventListener("error", e => toast("Erreur : " + (e.message || "inconnue")));
+window.addEventListener("unhandledrejection", e => toast("Erreur : " + errText(e.reason)));
+$("#toastUndo").onclick =() => { $("#toast").classList.remove("show"); if (undoOp) { const o = undoOp; undoOp = null; dispatch(o, null, true); toast("Annulé"); } };
 
 // =================== Démarrage ===================
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { view = b.dataset.v; store.set("view", view); rerender(); window.scrollTo(0, 0); });
 $("#month").onchange = e => { sel = e.target.value; rerender(); };
 $("#mPrev").onclick = () => { const ms = data.months, i = ms.findIndex(m => m.id === sel); if (i > 0) { sel = ms[i - 1].id; rerender(); } };
 $("#mNext").onclick = () => { const ms = data.months, i = ms.findIndex(m => m.id === sel); if (i < ms.length - 1) { sel = ms[i + 1].id; rerender(); } };
-$("#setBtn").onclick = () => data && openSettings();
+$("#setBtn").onclick = () => openSettings();          // toujours accessible, même sans données (pour se reconnecter)
 $("#mAdd").onclick = () => data && createMonth(nextMonthId());
 // Thème : auto (suit le système) → clair → sombre
 const THEMES = { auto: "Automatique (système)", light: "Clair", dark: "Sombre" };
@@ -1466,10 +1470,20 @@ async function login() {
     showLogin("Connexion impossible : " + ((e && (e.errorMessage || e.message)) || e));
   }
 }
+function showLoading() {
+  $("#v-saisie").classList.add("on");
+  $("#v-saisie").innerHTML = `<div class="card pad login"><h2>Budget</h2><p>Chargement de tes comptes…</p>
+    <p style="margin-top:18px"><button class="btn ghost small" id="loginReset">Ça bloque ? Réinitialiser la connexion</button></p></div>`;
+  $("#loginReset").onclick = () => { clearMsal(true); location.replace(REDIRECT); };
+}
 function showError(msg, notFound) {
   $("#v-saisie").classList.add("on");
-  $("#v-saisie").innerHTML = `<div class="card pad login"><h2>Données introuvables</h2><p class="over">${esc(msg)}</p>
-    ${notFound ? `<p>Vérifie le chemin du fichier, ou crée un budget vide.</p><button class="btn" id="mkEmpty">Créer un budget vide</button>` : ""}</div>`;
+  $("#v-saisie").innerHTML = `<div class="card pad login"><h2>${notFound ? "Données introuvables" : "Chargement impossible"}</h2><p class="over">${esc(msg)}</p>
+    ${notFound ? `<p>Vérifie le chemin du fichier, ou crée un budget vide.</p><button class="btn" id="mkEmpty">Créer un budget vide</button>` : ""}
+    <p style="margin-top:18px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn ghost small" id="eRetry">Réessayer</button>
+    <button class="btn ghost small" id="eReset">Réinitialiser la connexion</button></p></div>`;
+  $("#eRetry").onclick = () => location.reload();
+  $("#eReset").onclick = () => { clearMsal(true); location.replace(REDIRECT); };
   if (notFound) $("#mkEmpty").onclick = async () => {
     const id = monthIdForDate(todayStr());
     const empty = { version: 1, months: [{ id, name: monthLabel(id), period: periodOf(id), categories: [{ id: rid(), name: "Revenus", kind: "income", items: [] }], balances: [] }] };
@@ -1479,6 +1493,10 @@ function showError(msg, notFound) {
   };
 }
 
+// Une étape qui ne répond jamais (connexion, réseau) ne doit pas laisser l'appli figée sans rien afficher
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, ko) =>
+  setTimeout(() => ko(new Error(`${what} : pas de réponse après ${ms / 1000} s`)), ms))]);
+
 async function start() {
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
   if (LOCAL) {
@@ -1486,9 +1504,10 @@ async function start() {
     if (!data) { data = await (await fetch("budget.json")).json(); store.set("base", data); }
     sel = defaultMonth(); rerender(); return;
   }
+  if (!data) showLoading();                              // rien en cache (ex. premier lancement sur le téléphone)
   let signed = false;
   let authErr = null;
-  try { signed = await initAuth(); } catch (e) { authErr = (e && (e.errorMessage || e.message)) || String(e); if (/interaction_in_progress/.test(authErr)) clearMsal(false); }
+  try { signed = await withTimeout(initAuth(), 15000, "Connexion Microsoft"); } catch (e) { authErr = errText(e); if (/interaction_in_progress/.test(authErr)) clearMsal(false); }
   if (data) { sel = defaultMonth(); rerender(); }        // affichage immédiat depuis le cache
   if (!signed) {
     if (!data) return showLogin(authErr ? "Connexion : " + authErr : "");
@@ -1497,7 +1516,7 @@ async function start() {
     return;
   }
   try {
-    await pull();
+    await withTimeout(pull(), 30000, "Lecture du fichier OneDrive");
     if (!sel) sel = defaultMonth();
     rerender();
     if (pending.length) push(); else setSync("ok");
