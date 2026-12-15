@@ -586,7 +586,11 @@ async function initAuth() {
 }
 async function token() {
   try { return (await pca.acquireTokenSilent({ scopes: SCOPES, account })).accessToken; }
-  catch (e) { await pca.acquireTokenRedirect({ scopes: SCOPES, account }); throw new Error("Reconnexion…"); }
+  catch (e) {
+    // connexion par onglet : une fenêtre ne peut s'ouvrir que sur un geste, donc on demande de toucher « Se connecter »
+    if (store.get("authPopup", false)) throw new Error("Session expirée – touche ⚙ puis « Se connecter »");
+    await pca.acquireTokenRedirect({ scopes: SCOPES, account }); throw new Error("Reconnexion…");
+  }
 }
 async function gfetch(method, url, body, headers) {
   return fetch(url.startsWith("http") ? url : GRAPH + url, {
@@ -1378,7 +1382,7 @@ function openSettings() {
   };
   if ($("#pXlsx")) $("#pXlsx").onclick = exportXlsx;
   $("#pSync").onclick = async () => { if (!data) { location.reload(); return; } await syncNow(); openSettings(); };
-  if ($("#pIn")) $("#pIn").onclick = () => { $("#dSet").close(); login(); };
+  if ($("#pIn")) $("#pIn").onclick = () => { $("#dSet").close(); login(); };   // même méthode que la dernière connexion
   if ($("#pReset")) $("#pReset").onclick = () => { clearMsal(true); location.replace(REDIRECT); };
   if ($("#pOut")) $("#pOut").onclick = () => { ["base", "etag", "pending", "itemId"].forEach(k => store.set(k, null)); pca.logoutRedirect({ account }); };
   if (!$("#dSet").open) $("#dSet").showModal();
@@ -1447,8 +1451,11 @@ function showLogin(msg) {
   $("#v-saisie").classList.add("on");
   $("#v-saisie").innerHTML = `<div class="card pad login"><h2>Budget</h2><p>Connecte-toi avec ton compte Microsoft pour accéder à tes comptes (fichier OneDrive).</p>
     ${msg ? `<p class="over">${esc(msg)}</p>` : ""}<button class="btn" id="loginBtn">Se connecter avec Microsoft</button>
-    <p style="margin-top:18px"><button class="btn ghost small" id="loginReset">Problème de connexion ? Réinitialiser</button></p></div>`;
-  $("#loginBtn").onclick = login;
+    <p style="margin-top:12px"><button class="btn ghost small" id="loginTab">Autre méthode : connexion dans un nouvel onglet</button></p>
+    <p style="margin-top:18px"><button class="btn ghost small" id="loginReset">Problème de connexion ? Réinitialiser</button></p>
+    <p class="muted" style="font-size:11px;margin-top:18px;word-break:break-all">${esc(diag())}</p></div>`;
+  $("#loginBtn").onclick = () => { store.set("authPopup", false); login(); };
+  $("#loginTab").onclick = () => { store.set("authPopup", true); login(); };
   $("#loginReset").onclick = () => { clearMsal(true); location.replace(REDIRECT); };
 }
 // Efface l'état de connexion MSAL (bloqué si une connexion précédente a été interrompue)
@@ -1458,9 +1465,14 @@ function clearMsal(all) {
   } catch (e) {} });
 }
 async function login() {
+  if (!storageOk()) return showStorageBlocked();
   const b = $("#loginBtn"); if (b) { b.disabled = true; b.textContent = "Connexion…"; }
   try {
     if (!pca) await initAuth();
+    if (store.get("authPopup", false)) {               // la page Microsoft s'ouvre dans un nouvel onglet, l'appli reste ici
+      const r = await pca.loginPopup({ scopes: SCOPES, prompt: "select_account" });
+      account = r.account; location.replace(REDIRECT); return;
+    }
     await pca.loginRedirect({ scopes: SCOPES, prompt: "select_account" });
   } catch (e) {
     if (e && /interaction_in_progress/.test(e.errorCode || e.message)) {      // connexion précédente restée bloquée
@@ -1469,6 +1481,22 @@ async function login() {
     }
     showLogin("Connexion impossible : " + ((e && (e.errorMessage || e.message)) || e));
   }
+}
+// Le navigateur doit autoriser les « cookies et données de site » pour ce site :
+// sinon la connexion Microsoft ne peut pas survivre à l'aller-retour vers login.microsoftonline.com
+function storageOk() {
+  try { localStorage.setItem("bud.__t", "1"); localStorage.removeItem("bud.__t"); sessionStorage.setItem("bud.__t", "1"); sessionStorage.removeItem("bud.__t"); return true; }
+  catch (e) { return false; }
+}
+function showStorageBlocked() {
+  $("#v-saisie").classList.add("on");
+  $("#v-saisie").innerHTML = `<div class="card pad login" style="text-align:left"><h2>Stockage bloqué</h2>
+    <p class="over">Ton navigateur empêche ce site d'enregistrer des données (cookies et données de site bloqués). Sans ça, la connexion Microsoft ne peut pas aboutir et tes comptes ne peuvent pas être gardés en mémoire.</p>
+    <p><b>Chrome</b> : touche l'icône à gauche de l'adresse → <i>Autorisations</i> / <i>Paramètres du site</i> → <i>Cookies et données des sites</i> → <i>Autoriser</i>. Vérifie aussi ⋮ → Paramètres → Paramètres des sites → <i>Données sur l'appareil</i> (ou <i>Cookies</i>) : ils ne doivent pas être bloqués pour tous les sites.</p>
+    <p><b>Brave</b> : touche l'icône du lion → désactive les boucliers (Shields) pour ce site, ou règle les cookies sur « Autoriser tous ».</p>
+    <p>Ne pas utiliser la navigation privée. Puis recharge la page.</p>
+    <p style="text-align:center;margin-top:18px"><button class="btn" id="stRetry">Recharger</button></p></div>`;
+  $("#stRetry").onclick = () => location.reload();
 }
 function showLoading() {
   $("#v-saisie").classList.add("on");
@@ -1497,13 +1525,22 @@ function showError(msg, notFound) {
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, ko) =>
   setTimeout(() => ko(new Error(`${what} : pas de réponse après ${ms / 1000} s`)), ms))]);
 
+// Infos pour diagnostiquer une connexion qui échoue (navigateur, appli installée, stockage, cookies)
+function diag() {
+  const standalone = matchMedia("(display-mode: standalone)").matches;
+  return `${navigator.userAgent} · ${standalone ? "appli installée" : "onglet"} · stockage ${storageOk() ? "ok" : "bloqué"} · cookies ${navigator.cookieEnabled ? "ok" : "bloqués"}`;
+}
+
 async function start() {
+  // Onglet ouvert par la connexion « nouvel onglet » : l'appli d'origine lit la réponse et le ferme, il ne doit rien faire
+  if (window.opener && window.opener !== window && /^msal\./.test(window.name)) { document.body.style.visibility = "hidden"; return; }
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
   if (LOCAL) {
     data = store.get("base", null);
     if (!data) { data = await (await fetch("budget.json")).json(); store.set("base", data); }
     sel = defaultMonth(); rerender(); return;
   }
+  if (!storageOk()) return showStorageBlocked();
   if (!data) showLoading();                              // rien en cache (ex. premier lancement sur le téléphone)
   let signed = false;
   let authErr = null;
