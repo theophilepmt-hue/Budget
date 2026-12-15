@@ -550,24 +550,30 @@ function balanceFor(m, c, it) {
 //  - autres comptes : solde précédent + versements des postes liés (un poste de revenus lié = retrait du compte)
 // Un montant tapé à la main (manual) remplace le calcul pour ce mois et sert de départ aux mois suivants.
 const mainBal = m => m.balances.find(b => /courant/i.test(b.name)) || m.balances[0] || null;
+// Report = solde réel (avec report) du mois précédent ; pas de report avant data.reportFrom
+// (jusque-là, il était compensé à la main dans les montants).
 function balanceValues() {
   if (balMemo && balMemo.rev === balRev && balMemo.data === data) return balMemo.map;
-  const map = new Map(); let last = {};               // nom du compte → solde à la fin du mois précédent
+  const map = new Map(), from = data.reportFrom || "";
+  let last = {}, prevCum = null;                      // last : nom du compte → solde à la fin du mois précédent
   data.months.forEach(m => {
-    const main = mainBal(m), flow = {}, vals = {}, next = Object.assign({}, last);
+    const main = mainBal(m), flow = {}, vals = {}, next = Object.assign({}, last), on = m.id >= from;
     visCats(m).forEach(c => visItems(c).forEach(it => {
       const b = balanceFor(m, c, it); if (!b || b === main) return;
       flow[b.id] = r2((flow[b.id] || 0) + (c.kind === "income" ? -realOf(it) : realOf(it)));
     }));
-    const soldeR = monthTotals(m).soldeR;
+    const report = on && prevCum !== null ? prevCum : null;
+    let cum = r2((report || 0) + monthTotals(m).soldeR);
     m.balances.forEach(b => {
       const k = normName(b.name);
-      vals[b.id] = b.manual || !(k in last) ? r2(b.amount) : r2(last[k] + (b === main ? soldeR : flow[b.id] || 0));
+      if (b === main && on) {                         // compte courant = solde réel avec report, sauf correction à la main
+        vals[b.id] = b.manual ? r2(b.amount) : cum;
+        if (b.manual) cum = vals[b.id];               // un relevé de banque tapé à la main sert de départ au mois suivant
+      } else vals[b.id] = b.manual || !(k in last) ? r2(b.amount) : r2(last[k] + (flow[b.id] || 0));
       next[k] = vals[b.id];
     });
-    const mk = main && normName(main.name);
-    map.set(m.id, { vals, report: main && mk in last ? last[mk] : null, auto: b => !b.manual && normName(b.name) in last });
-    last = next;
+    map.set(m.id, { vals, report, auto: b => !b.manual && (b === main && on || normName(b.name) in last) });
+    prevCum = cum; last = next;
   });
   balMemo = { rev: balRev, data, map };
   return map;
@@ -1386,7 +1392,9 @@ function openSettings() {
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn ghost small" id="pNew">Créer ${monthLabel(nextId)}</button>
       ${m ? `<button class="btn danger small" id="pDelM">Supprimer ${esc(m.name)}</button>` : ""}
-    </div>` : ""}
+    </div>
+    <label class="lb" for="pRep">Reporter le solde du mois précédent à partir de</label>
+    <select class="field" id="pRep">${data.months.map(x => `<option value="${x.id}"${x.id === data.reportFrom ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : ""}
     <label class="lb">Données</label>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       ${data ? `<button class="btn ghost small" id="pXlsx">Exporter en Excel</button>` : ""}
@@ -1398,6 +1406,7 @@ function openSettings() {
     if (p && p !== filePath()) { store.set("path", p); store.set("etag", null); store.set("itemId", null); location.reload(); return; }
     $("#dSet").close();
   };
+  if ($("#pRep")) $("#pRep").onchange = e => dispatch({ t: "setRoot", p: { reportFrom: e.target.value } }, "Report à partir de " + monthLabel(e.target.value));
   if ($("#pNew")) $("#pNew").onclick = () => { $("#dSet").close(); createMonth(nextId); };
   $("#pTheme").onclick = e => { const b = e.target.closest("button"); if (b) { setTheme(b.dataset.t); openSettings(); } };
   if ($("#pDelM")) $("#pDelM").onclick = () => {
@@ -1546,12 +1555,16 @@ function showError(msg, notFound) {
 }
 
 // Passage au calcul automatique des comptes (une seule fois) : les soldes des mois passés, saisis à la main,
-// sont gardés tels quels ; à partir du mois en cours, ils se calculent depuis le mois précédent.
+// sont gardés tels quels ; à partir du mois en cours, ils se calculent depuis le mois précédent,
+// et le solde réel reprend ce qui reste du mois précédent (avant, c'était compensé à la main).
 function migrateBalances() {
-  if (!data || data.balModel === 2) return;
+  if (!data || (data.balModel === 2 && data.reportFrom)) return;
   const cur = monthIdForDate(todayStr()), ops = [];
-  data.months.forEach(m => { if (m.id < cur) m.balances.forEach(b => { if (!b.manual) ops.push({ t: "setBal", m: m.id, b: b.id, p: { manual: true } }); }); });
-  ops.push({ t: "setRoot", p: { balModel: 2 } });
+  if (data.balModel !== 2) {
+    data.months.forEach(m => { if (m.id < cur) m.balances.forEach(b => { if (!b.manual) ops.push({ t: "setBal", m: m.id, b: b.id, p: { manual: true } }); }); });
+    ops.push({ t: "setRoot", p: { balModel: 2 } });
+  }
+  if (!data.reportFrom) ops.push({ t: "setRoot", p: { reportFrom: cur } });
   dispatch({ t: "batch", ops });
 }
 
