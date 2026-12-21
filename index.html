@@ -146,6 +146,9 @@ label.lb { display: block; font-size: 13px; color: var(--muted); margin: 14px 2p
 .summary div { background: var(--card); padding: 10px 12px; }
 .summary span { display: block; font-size: 12px; color: var(--muted); }
 .summary b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.summary .pa { grid-column: 1 / -1; background: color-mix(in srgb, var(--accent) 9%, var(--card)); }
+.summary .pa b { display: block; font-size: 26px; margin: 2px 0; }
+.summary .pa small { font-size: 12px; color: var(--muted); }
 .sheets { display: grid; gap: 14px; }
 @media (min-width: 1000px) { .sheets { grid-template-columns: 1fr 1fr; align-items: start; } }
 .sheet { overflow: hidden; }
@@ -904,16 +907,16 @@ function renderTableur() {
   h += `<input class="periodin" id="tPeriod" data-k="period" value="${esc(m.period)}" aria-label="Période"><span class="grow"></span>
     <button class="btn ghost small" id="tAddCat">+ Catégorie</button></div>`;
   const t = totals(m);
+  const pa = powerOf(m);
   h += `<div class="summary">
+    <div class="pa"><span>Pouvoir d'achat · ce qu'il te reste pour loisirs, sorties, WE, transport, bouffe…</span><b class="${neg(pa.left)}">${eur(pa.left)}</b>
+      <small>solde réel ${eur(t.cumR)}${pa.up ? ` − ${eur(pa.up)} de dépenses récurrentes pas encore payées (${pa.list})` : ""}${pa.perDay !== null ? ` · ≈ ${eur(pa.perDay)} par jour jusqu'au ${shortDate(periodEnd(m.id))}` : ""}</small></div>
     <div><span>Revenus réels</span><b class="${neg(t.inR)}">${fmt(t.inR)}</b></div>
     <div><span>Coût prévu</span><b class="${neg(t.exP)}">${fmt(t.exP)}</b></div>
     <div><span>Coût réel</span><b class="${neg(t.exR)}">${fmt(t.exR)}</b></div>
-    ${t.report !== null ? `<div><span>Report du mois précédent</span><b class="${neg(t.report)}">${fmt(t.report)}</b></div>
-    <div><span>Solde du mois</span><b class="${neg(t.soldeR)}">${fmt(t.soldeR)}</b></div>` : ""}
     <div><span>Solde prévu</span><b class="${neg(t.cumP)}">${fmt(t.cumP)}</b></div>
     <div><span>Solde réel${t.report !== null ? " (avec report)" : ""}</span><b class="${neg(t.cumR)}">${fmt(t.cumR)}</b></div>
-    <div><span>Écart</span><b class="${pn(t.soldeR - t.soldeP)}">${signed(t.soldeR - t.soldeP)}</b></div>
-    ${(() => { const g = acquired(m); return `<div title="Économies sur les dépenses récurrentes payées et revenus en plus, moins les dépassements (hors lissage)"><span>Acquis vs prévu</span><b class="${pn(g.net)}">${signed(g.net)}</b></div>`; })()}</div>`;
+    <div><span>Écart</span><b class="${pn(t.soldeR - t.soldeP)}">${signed(t.soldeR - t.soldeP)}</b></div></div>`;
   // éléments masqués pour ce mois
   const hid = [];
   m.categories.forEach(c => c.hidden ? hid.push({ c }) : c.items.forEach(it => it.hidden && hid.push({ c, it })));
@@ -1414,12 +1417,13 @@ $("#dItem").addEventListener("click", e => { if (e.target === $("#dItem")) $("#d
 
 // ---------- Lissage d'un dépassement ----------
 // Quand une catégorie dépasse son budget, on baisse le prévu des autres catégories pour compenser :
-// d'abord la marge restante dans la catégorie elle-même, puis les autres selon leur importance
-// (une catégorie superflue contribue 4× plus qu'une importante, à marge égale ; les intouchables jamais).
+// d'abord la marge restante dans la catégorie elle-même, puis les autres par paliers d'importance
+// (perso d'abord, puis normale, puis importante ; les intouchables jamais).
 // Les charges récurrentes (abonnements, loyer, assurances, virements d'épargne fixes…) ne sont jamais rabotées
 // et leur montant reste réservé tant qu'elles ne sont pas passées.
-const PRIOS = ["Intouchable", "Importante", "Normale", "Superflue"], PRIO_W = [0, 1, 2, 4];
-const PRIO_DEF = [[/logement|loyer|assurance|emprunt|credit/, 0], [/epargne|nourrit|course|aliment|sante/, 1], [/loisir|sortie|autre|divers/, 3]];
+const PRIOS = ["Intouchable", "Importante", "Normale", "Perso"];
+// Perso (sorties, bouffe, soins, WE…) = la réserve où l'on tape en premier quand on dépasse ailleurs
+const PRIO_DEF = [[/logement|loyer|assurance|emprunt|credit/, 0], [/epargne/, 1], [/loisir|sortie|nourrit|course|aliment|resto|soin|perso|habill|autre|divers/, 3]];
 function prioOf(c) {
   if (c.prio != null) return c.prio;
   const n = normName(c.name), d = PRIO_DEF.find(([re]) => re.test(n));
@@ -1455,6 +1459,15 @@ function acquired(m) {
   g.net = r2(g.gain + g.loss);
   return g;
 }
+// Pouvoir d'achat : solde réel (avec report) moins les dépenses récurrentes pas encore payées ce mois-ci
+function powerOf(m) {
+  const t = totals(m), up = [];
+  visCats(m).filter(c => c.kind !== "income").forEach(c => visItems(c).forEach(it => { if (isRec(it) && !it.entries.length && it.planned > 0) up.push(it); }));
+  const left = r2(t.cumR - sum(up.map(it => it.planned))), today = todayStr(), end = periodEnd(m.id);
+  const inside = today >= periodStart(m.id) && today < end;
+  return { left, up: r2(sum(up.map(it => it.planned))), list: up.map(it => esc(it.name)).join(", "),
+    perDay: inside && left > 0 ? r2(left / Math.max(1, dayDiff(today, end))) : null };
+}
 const acqList = a => a.sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).map(x => `${esc(x.it.name)} ${signed(x.d)}`).join(" · ");
 function smoothPlan(m, cid) {
   const over = m.categories.find(c => c.id === cid), so = slackOf(m, over), need = r2(-so.net);
@@ -1466,7 +1479,7 @@ function smoothPlan(m, cid) {
   const donors = visCats(m).filter(c => c.kind !== "income" && c.id !== cid).map(c => {
     const s = slackOf(m, c), prio = prioOf(c);
     s.items.forEach(x => x.left = Math.max(0, x.free ? x.room : 0));
-    return { c, s, prio, w: PRIO_W[prio], cap: Math.max(0, s.net), cut: 0, savedCut: 0, changes: [] };
+    return { c, s, prio, cap: Math.max(0, s.net), cut: 0, savedCut: 0, changes: [] };
   });
   // répartit `amount` entre les donneurs, au prorata de (marge restante × poids), plafonné par la marge
   let left = need;
@@ -1481,8 +1494,8 @@ function smoothPlan(m, cid) {
   };
   // 1) d'abord ce que les dépenses récurrentes déjà payées ont coûté en moins : argent sûr, quelle que soit l'importance
   spread(d => d.s.saved - d.cut, () => 1, true);
-  // 2) puis baisse du prévu des postes variables, selon l'importance de chaque catégorie
-  spread(d => d.cap - d.cut, d => d.w, false);
+  // 2) puis baisse du prévu des postes variables, par paliers : perso d'abord, puis normal, puis important en dernier recours
+  [3, 2, 1].forEach(p => spread(d => d.cap - d.cut, d => d.prio === p ? 1 : 0, false));
   // dans chaque catégorie : l'économie des récurrentes payées d'abord, puis les postes au prorata de ce qui leur reste
   const take = (d, pool, amount) => {
     const tot = sum(pool.map(x => x.left)); let rest = amount;
@@ -1520,7 +1533,7 @@ function renderLissage() {
       ${fixedSoon > 0.005 ? `<span>+ dépenses récurrentes de ${esc(c.name)} pas encore passées</span><b class="over">+${eur(fixedSoon)}</b>` : ""}
       <span>À compenser ailleurs</span><b>${eur(P.need)}</b>
       ${(() => { const g = acquired(m); return `<span>Sans lissage : déjà acquis vs prévu du mois</span><b class="${pn(g.net)}">${signed(g.net)} €</b>`; })()}</div>
-    <label class="lb">Proposition · d'abord les économies sur les dépenses récurrentes déjà payées, puis selon l'importance</label>
+    <label class="lb">Proposition · d'abord les économies sur les dépenses récurrentes déjà payées, puis le perso, puis le reste selon l'importance</label>
     <div class="lis">${rows}</div>
     ${P.left > 0.005 ? `<div class="banner" style="margin-top:12px"><span class="over">${eur(P.left)} ne peuvent pas être compensés : ils seront pris sur le solde du mois.</span></div>` : ""}
     ${fixed.length ? `<p class="muted" style="font-size:12px">🔁 Dépenses récurrentes pas encore passées ce mois-ci (prévu réservé, jamais raboté) :${fixed.join(" · ")}</p>` : ""}
