@@ -315,6 +315,20 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .op .ci { margin-right: 2px; }
 @media (max-width: 520px) { .top h1 { display: none; } .top { gap: 6px; padding-left: 8px; padding-right: 8px; } .monthnav { gap: 3px; } }
 .tabs button.on svg { filter: drop-shadow(0 2px 6px rgba(124,58,237,.35)); }
+/* ---- Lissage d'un dépassement ---- */
+.lisbar { display: flex; align-items: center; gap: 10px; margin: 0 12px 10px; padding: 8px 10px; border-radius: 10px; font-size: 13px;
+  background: color-mix(in srgb, var(--over) 10%, transparent); color: var(--over); }
+.lisbar span { flex: 1; }
+.lisbar .btn, .flag .btn { padding: 4px 10px; font-size: 13px; }
+.flag .btn { margin-left: 8px; }
+.lis { display: grid; gap: 8px; margin-top: 6px; }
+.lis .r { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+.lis .r.off { opacity: .55; }
+.lis .h { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; font-size: 14px; }
+.lis .h select { border: 1px solid var(--line); border-radius: 8px; background: var(--cell); color: inherit; padding: 4px 6px; font-size: 13px; }
+.lis .h b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lis ul { margin: 6px 0 0 38px; padding: 0; list-style: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lis .h .ci { width: 26px; height: 26px; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -347,6 +361,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 
 <dialog id="dItem"><div class="dl" id="dItemBody"></div></dialog>
 <dialog id="dGoal"><div class="dl" id="dGoalBody"></div></dialog>
+<dialog id="dLis"><div class="dl" id="dLisBody"></div></dialog>
 <dialog id="dSet"><div class="dl" id="dSetBody"></div></dialog>
 <div id="toast"><span id="toastMsg"></span><button id="toastUndo">Annuler</button></div>
 
@@ -701,10 +716,11 @@ function newMonthFrom(id) {
   const start = periodStart(id);
   return {
     id, name: monthLabel(id), period: periodOf(id),
-    categories: tpl ? tpl.categories.map(c => ({ id: rid(), name: c.name, kind: c.kind,
+    categories: tpl ? tpl.categories.map(c => ({ id: rid(), name: c.name, kind: c.kind, ...(c.prio != null ? { prio: c.prio } : {}),
       items: c.items.map(it => {
-        const n = { id: rid(), name: it.name, planned: it.planned, entries: [] };
+        const n = { id: rid(), name: it.name, planned: it.base != null ? it.base : it.planned, entries: [] };
         if (it.link) n.link = it.link;
+        if (it.rec) n.rec = true;
         if (it.auto) { n.auto = true; if (it.planned) n.entries.push({ id: rid(), amount: it.planned, date: start, note: "automatique" }); }
         return n;
       }) })) :
@@ -741,6 +757,7 @@ function render() {
   $("#mAdd").title = `Ajouter ${monthLabel(nextMonthId())} (même schéma que le mois précédent)`;
   if (ak) { const el = document.querySelector(`[data-k="${CSS.escape(ak)}"]`); if (el && el !== document.activeElement) el.focus({ preventScroll: true }); }
   if ($("#dItem").open) renderItemDialog();
+  if ($("#dLis").open) renderLissage();
 }
 
 // ---------- Saisie ----------
@@ -895,7 +912,8 @@ function renderTableur() {
     <div><span>Solde du mois</span><b class="${neg(t.soldeR)}">${fmt(t.soldeR)}</b></div>` : ""}
     <div><span>Solde prévu</span><b class="${neg(t.cumP)}">${fmt(t.cumP)}</b></div>
     <div><span>Solde réel${t.report !== null ? " (avec report)" : ""}</span><b class="${neg(t.cumR)}">${fmt(t.cumR)}</b></div>
-    <div><span>Écart</span><b class="${pn(t.soldeR - t.soldeP)}">${signed(t.soldeR - t.soldeP)}</b></div></div>`;
+    <div><span>Écart</span><b class="${pn(t.soldeR - t.soldeP)}">${signed(t.soldeR - t.soldeP)}</b></div>
+    ${(() => { const g = acquired(m); return `<div title="Économies sur les dépenses récurrentes payées et revenus en plus, moins les dépassements (hors lissage)"><span>Acquis vs prévu</span><b class="${pn(g.net)}">${signed(g.net)}</b></div>`; })()}</div>`;
   // éléments masqués pour ce mois
   const hid = [];
   m.categories.forEach(c => c.hidden ? hid.push({ c }) : c.items.forEach(it => it.hidden && hid.push({ c, it })));
@@ -925,6 +943,7 @@ function renderTableur() {
     const dd = ecart(inc, tp, tr);
     h += `</tbody><tfoot><tr><td>Total</td><td class="n ${neg(tp)}">${fmt(tp)}</td><td class="n ${neg(tr)}">${fmt(tr)}</td>
       <td class="n ${pn(dd)}">${dd ? signed(dd) : ""}</td><td></td></tr></tfoot></table>
+      ${!inc && tr > tp + 0.005 ? `<div class="lisbar"><span>⚠ Dépassé de ${eur(tr - tp)}</span><button class="btn small" data-lisser="${c.id}">⚖ Lisser</button></div>` : ""}
       <button class="addrow" data-additem="${c.id}">+ Poste</button></section>`;
   });
   // Comptes
@@ -970,7 +989,7 @@ function renderTableur() {
       const v = inp.value;
       if (f === "cname") return v.trim() && dispatch({ t: "setCat", m: mm, c: id, p: { name: v.trim() } });
       if (f === "name") return v.trim() ? dispatch({ t: "setItem", m: mm, c: cid, i: id, p: { name: v.trim() } }) : (inp.value = inp.defaultValue);
-      if (f === "planned") { const a = parseAmount(v); if (a === null) return bad(inp); return dispatch({ t: "setItem", m: mm, c: cid, i: id, p: { planned: a } }); }
+      if (f === "planned") { const a = parseAmount(v); if (a === null) return bad(inp); return dispatch({ t: "setItem", m: mm, c: cid, i: id, p: { planned: a, base: null } }); }
       if (f === "real") {
         const terms = parseTerms(v); if (terms === null) return bad(inp);
         const it = m.categories.find(x => x.id === cid).items.find(x => x.id === id);
@@ -981,6 +1000,7 @@ function renderTableur() {
     };
   });
   root.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openItem(mm, b.closest("[data-c]").dataset.c, b.dataset.open));
+  root.querySelectorAll("[data-lisser]").forEach(b => b.onclick = () => openLissage(mm, b.dataset.lisser));
   root.querySelectorAll("[data-additem]").forEach(b => b.onclick = () => {
     const item = { id: rid(), name: "Nouveau poste", planned: 0, entries: [] };
     dispatch({ t: "addItem", m: mm, c: b.dataset.additem, item });
@@ -1071,6 +1091,8 @@ function renderSynthese() {
     <div class="card tile"><span>Taux d'épargne</span><b class="${rate !== null ? neg(rate) : ""}">${rate === null ? "–" : rate + " %"}</b><small>${rateAvg === null ? "part des revenus non dépensée" : `moyenne 3 mois précédents : <span class="${neg(rateAvg)}">${rateAvg} %</span>`}</small></div>
     <div class="card tile"><span>Total comptes</span><b class="${neg(t.comptes)}">${eur(t.comptes)}</b><small>${dComptes === null ? m.balances.map(b => esc(b.name.trim())).join(" · ")
       : `<span class="${dComptes < 0 ? "over" : "under"}">${signed(dComptes)} €</span> vs ${esc(prev.name)}`}</small></div>
+    ${(() => { const g = acquired(m); return `<div class="card tile"><span>Par rapport au prévu</span><b class="${pn(g.net)}">${signed(g.net)} €</b>
+      <small>déjà acquis, hors lissage${g.plus.length ? `<br><span class="under">+${fmt(g.gain)} €</span> : ${acqList(g.plus)}` : ""}${g.minus.length ? `<br><span class="over">${fmt(g.loss)} €</span> : ${acqList(g.minus)}` : ""}</small></div>`; })()}
   </div>${leftInfo(m)}<div class="syn2">`;
   const catBy = (mo, name) => { const c = visCats(mo).find(x => x.name === name); return c ? catR(c) : 0; };
   const cats = visCats(m).filter(c => c.kind !== "income").map(c => ({ c, p: catP(c), r: catR(c) }))
@@ -1081,7 +1103,7 @@ function renderSynthese() {
     const dv = pv ? r2(pv - x.r) : null;   // positif = moins dépensé que le mois précédent
     return `<div class="meter" style="${cc(x.c)}"><div class="l"><b>${ci(x.c)}${esc(x.c.name)}</b><span>${fmt(x.r)} / ${fmt(x.p)} €</span></div>
       <div class="track"><div class="fill${over ? " over" : ""}" style="width:${(x.r / max * 100).toFixed(1)}%"></div>${x.p ? `<div class="tick" style="left:calc(${(x.p / max * 100).toFixed(1)}% - 1px)"></div>` : ""}</div>
-      ${over ? `<div class="flag">▲ dépassé de ${fmt(x.r - x.p)} €</div>` : ""}
+      ${over ? `<div class="flag">▲ dépassé de ${fmt(x.r - x.p)} €<button class="btn small" data-lisser="${x.c.id}">⚖ Lisser</button></div>` : ""}
       ${prev ? `<div class="cmp">${dv !== null ? `<span>écart vs ${esc(prev.name)} : <b class="${pn(dv)}">${signed(dv)} €</b></span>` : ""}${avg ? `<span>moy. 3 mois : ${fmt(avg)} €</span>` : ""}</div>` : ""}</div>`;
   }).join("") || `<div class="empty">Rien ce mois-ci.</div>`}</div></div>`;
   // Top postes
@@ -1095,6 +1117,7 @@ function renderSynthese() {
   $("#v-synthese").innerHTML = h;
   drawChart(); drawLine();
   document.querySelectorAll("#v-synthese .op").forEach(r => r.onclick = () => openItem(m.id, r.dataset.c, r.dataset.i));
+  document.querySelectorAll("#v-synthese [data-lisser]").forEach(b => b.onclick = () => openLissage(m.id, b.dataset.lisser));
 }
 function drawChart() {
   const box = $("#chart"), ms = data.months.slice(-13);
@@ -1338,6 +1361,8 @@ function renderItemDialog() {
       ${m.balances.map(b => `<option value="${esc(b.name)}"${it.link === b.name ? " selected" : ""}>${esc(b.name)}</option>`).join("")}
     </select>
     <label class="chk"><input type="checkbox" id="dAuto"${it.auto ? " checked" : ""}><span>Prélèvement fixe / abonnement<small>À chaque nouveau mois, le montant prévu (${eur(it.planned)}) est ajouté automatiquement.</small></span></label>
+    ${c.kind !== "income" ? `<label class="chk"><input type="checkbox" id="dRec"${isRec(it) ? " checked" : ""}${it.auto ? " disabled" : ""}><span>🔁 Dépense récurrente (une seule par mois)<small>${!isRec(it) ? "Abonnement, loyer, assurance… Lors d'un lissage, son prévu reste réservé tant qu'elle n'est pas passée."
+      : it.entries.length ? `Déjà passée ce mois-ci : rien d'autre ne viendra${realOf(it) < it.planned ? `, ${eur(it.planned - realOf(it))} économisés` : realOf(it) > it.planned ? `, ${eur(realOf(it) - it.planned)} de plus que prévu` : ""}.` : "Pas encore passée ce mois-ci : son prévu reste réservé lors d'un lissage."}</small></span></label>` : ""}
     <div class="acts"><button class="btn danger" id="dDelItem">Supprimer le poste</button><button class="btn ghost" id="dHide" title="Le poste reviendra dans les mois suivants">Masquer ce mois-ci</button><span class="sp"></span><button class="btn" id="dClose">Fermer</button></div>`;
   const body = $("#dItemBody");
   body.querySelectorAll(".ent[data-e]").forEach(row => {
@@ -1367,6 +1392,14 @@ function renderItemDialog() {
   };
   $("#dAuto").onchange = e => dispatch({ ...k, t: "setItem", p: { auto: e.target.checked } },
     e.target.checked ? `« ${it.name} » sera pré-rempli chaque mois` : `« ${it.name} » n'est plus automatique`);
+  if ($("#dRec")) $("#dRec").onchange = e => {
+    // vaut pour ce mois et les suivants qui ont le même poste
+    const ops = data.months.filter(x => x.id >= m.id).flatMap(x => {
+      const xc = x.categories.find(y => y.name === c.name), xi = xc && xc.items.find(y => y.name === it.name);
+      return xi ? [{ t: "setItem", m: x.id, c: xc.id, i: xi.id, p: { rec: e.target.checked } }] : [];
+    });
+    dispatch({ t: "batch", ops }, e.target.checked ? `« ${it.name} » : dépense récurrente` : `« ${it.name} » n'est plus récurrente`);
+  };
   $("#dHide").onclick = () => {
     if (it.entries.length && !confirm(`Masquer « ${it.name} » pour ${m.name} ?\n\nSes ${fmt(realOf(it))} € ne seront plus comptés ce mois-ci (ils restent enregistrés). Le poste reviendra dans les mois suivants.`)) return;
     $("#dItem").close(); dispatch({ ...k, t: "setItem", p: { hidden: true } }, `« ${it.name} » masqué pour ${m.name}`);
@@ -1378,6 +1411,134 @@ function renderItemDialog() {
   if (ak) { const el = body.querySelector(`[data-k="${CSS.escape(ak)}"]`); if (el) el.focus(); }
 }
 $("#dItem").addEventListener("click", e => { if (e.target === $("#dItem")) $("#dItem").close(); });
+
+// ---------- Lissage d'un dépassement ----------
+// Quand une catégorie dépasse son budget, on baisse le prévu des autres catégories pour compenser :
+// d'abord la marge restante dans la catégorie elle-même, puis les autres selon leur importance
+// (une catégorie superflue contribue 4× plus qu'une importante, à marge égale ; les intouchables jamais).
+// Les charges récurrentes (abonnements, loyer, assurances, virements d'épargne fixes…) ne sont jamais rabotées
+// et leur montant reste réservé tant qu'elles ne sont pas passées.
+const PRIOS = ["Intouchable", "Importante", "Normale", "Superflue"], PRIO_W = [0, 1, 2, 4];
+const PRIO_DEF = [[/logement|loyer|assurance|emprunt|credit/, 0], [/epargne|nourrit|course|aliment|sante/, 1], [/loisir|sortie|autre|divers/, 3]];
+function prioOf(c) {
+  if (c.prio != null) return c.prio;
+  const n = normName(c.name), d = PRIO_DEF.find(([re]) => re.test(n));
+  return d ? d[1] : 2;
+}
+// Dépense récurrente : une seule opération par mois (abonnement, loyer, assurance, virement d'épargne fixe…)
+const isRec = it => !!(it.rec || it.auto);
+// Marge d'une catégorie : prévu − réel. Une dépense récurrente pas encore passée garde tout son prévu (réservé) ;
+// une fois passée, rien d'autre ne viendra : ce qu'elle a coûté en moins est une économie sûre (saved),
+// ce qu'elle a coûté en plus un dépassement. net < 0 = dépassement à couvrir.
+function slackOf(m, c) {
+  const items = visItems(c).map(it => {
+    const p = it.planned, r = realOf(it), rec = isRec(it), paid = rec && it.entries.length > 0;
+    return { it, p, r, rec, paid, free: !rec || paid, room: !rec || paid ? r2(p - r) : 0 };
+  });
+  const net = r2(sum(items.map(x => x.room)));
+  return { items, net, saved: Math.min(Math.max(0, net), r2(sum(items.filter(x => x.paid && x.room > 0).map(x => x.room)))) };
+}
+// Écart déjà acquis par rapport au prévu d'origine (avant tout lissage, donc le même qu'on lisse ou non) :
+// + économies des dépenses récurrentes payées (définitives) + revenus reçus au-delà du prévu
+// − dépassements déjà constatés. Les postes variables pas encore épuisés ne comptent pas : le mois n'est pas fini.
+const refP = it => it.base != null ? it.base : it.planned;
+function acquired(m) {
+  const g = { plus: [], minus: [] };
+  visCats(m).forEach(c => visItems(c).forEach(it => {
+    const p = refP(it), r = realOf(it);
+    if (c.kind === "income") { if (r > p + 0.005) g.plus.push({ c, it, d: r2(r - p) }); return; }
+    const d = r2(p - r);
+    if (isRec(it) && it.entries.length && d > 0) g.plus.push({ c, it, d });
+    else if (d < 0) g.minus.push({ c, it, d });
+  }));
+  g.gain = r2(sum(g.plus.map(x => x.d))); g.loss = r2(sum(g.minus.map(x => x.d)));
+  g.net = r2(g.gain + g.loss);
+  return g;
+}
+const acqList = a => a.sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).map(x => `${esc(x.it.name)} ${signed(x.d)}`).join(" · ");
+function smoothPlan(m, cid) {
+  const over = m.categories.find(c => c.id === cid), so = slackOf(m, over), need = r2(-so.net);
+  // base = prévu d'avant lissage, repris par les mois créés ensuite (le lissage ne vaut que pour ce mois)
+  const ops = [], set = (c, x, planned) => { if (r2(planned) !== r2(x.p)) ops.push({ t: "setItem", m: m.id, c: c.id, i: x.it.id,
+    p: { planned: r2(planned), base: x.it.base != null ? x.it.base : x.p } }); };
+  // la catégorie dépassée : prévu = réel ; une dépense récurrente pas encore passée garde son prévu
+  so.items.forEach(x => set(over, x, x.free ? x.r : x.p));
+  const donors = visCats(m).filter(c => c.kind !== "income" && c.id !== cid).map(c => {
+    const s = slackOf(m, c), prio = prioOf(c);
+    s.items.forEach(x => x.left = Math.max(0, x.free ? x.room : 0));
+    return { c, s, prio, w: PRIO_W[prio], cap: Math.max(0, s.net), cut: 0, savedCut: 0, changes: [] };
+  });
+  // répartit `amount` entre les donneurs, au prorata de (marge restante × poids), plafonné par la marge
+  let left = need;
+  const spread = (room, weight, tag) => {
+    for (let k = 0; k < 20 && left > 0.005; k++) {
+      const act = donors.filter(d => weight(d) && room(d) > 0.005), W = sum(act.map(d => room(d) * weight(d)));
+      if (!W) break;
+      const l0 = left;
+      act.forEach(d => { const x = r2(Math.min(room(d), l0 * room(d) * weight(d) / W)); d.cut = r2(d.cut + x); if (tag) d.savedCut = r2(d.savedCut + x); left = r2(left - x); });
+      if (left > 0 && left < 0.05) { const d = act.find(d => room(d) >= left); if (d) { d.cut = r2(d.cut + left); if (tag) d.savedCut = r2(d.savedCut + left); left = 0; } }
+    }
+  };
+  // 1) d'abord ce que les dépenses récurrentes déjà payées ont coûté en moins : argent sûr, quelle que soit l'importance
+  spread(d => d.s.saved - d.cut, () => 1, true);
+  // 2) puis baisse du prévu des postes variables, selon l'importance de chaque catégorie
+  spread(d => d.cap - d.cut, d => d.w, false);
+  // dans chaque catégorie : l'économie des récurrentes payées d'abord, puis les postes au prorata de ce qui leur reste
+  const take = (d, pool, amount) => {
+    const tot = sum(pool.map(x => x.left)); let rest = amount;
+    pool.forEach((x, k) => {
+      const cut = Math.min(x.left, k === pool.length - 1 ? rest : r2(amount * x.left / tot));
+      if (cut <= 0) return;
+      rest = r2(rest - cut); x.left = r2(x.left - cut); x.to = r2((x.to != null ? x.to : x.p) - cut);
+    });
+    return rest;
+  };
+  donors.forEach(d => {
+    if (!d.cut) return;
+    const rest = take(d, d.s.items.filter(x => x.paid && x.left > 0), d.savedCut);
+    take(d, d.s.items.filter(x => x.free && x.left > 0), r2(d.cut - d.savedCut + rest));
+    d.s.items.forEach(x => { if (x.to != null && x.to !== x.p) { d.changes.push({ name: x.it.name, from: x.p, to: x.to, paid: x.paid }); set(d.c, x, x.to); } });
+  });
+  const covered = r2(sum(donors.map(d => d.cut)));
+  return { over, need, dep: r2(catR(over) - catP(over)), so, donors, covered, left: r2(need - covered), ops };
+}
+let L = null;
+function openLissage(mid, cid) { L = { m: mid, c: cid }; renderLissage(); if (!$("#dLis").open) $("#dLis").showModal(); }
+function renderLissage() {
+  const m = findM(data, L.m), c = m && m.categories.find(x => x.id === L.c);
+  if (!c) { $("#dLis").close(); return; }
+  const P = smoothPlan(m, c.id), fixedSoon = r2(P.need - P.dep);   // prévu des charges récurrentes pas encore passées : réservé
+  const fixed = [];
+  [{ c, s: P.so }, ...P.donors].forEach(d => d.s.items.forEach(x => { if (!x.free && x.p) fixed.push(`${esc(x.it.name)} (${fmt(x.p)} €)`); }));
+  const rows = P.donors.slice().sort((a, b) => b.cut - a.cut || a.prio - b.prio).map(d => `<div class="r${d.cut ? "" : " off"}"><div class="h">${ci(d.c)}
+      <span>${esc(d.c.name)}<br><small class="muted">marge ${eur(d.cap)}${d.s.saved > 0.005 ? ` · dont ${eur(d.s.saved)} économisés sur des dépenses récurrentes payées` : ""}</small></span>
+      <select data-prio="${d.c.id}" aria-label="Importance de ${esc(d.c.name)}">${PRIOS.map((n, k) => `<option value="${k}"${k === d.prio ? " selected" : ""}>${n}</option>`).join("")}</select>
+      <b class="${d.cut ? "over" : "muted"}">${d.cut ? "−" + eur(d.cut) : "–"}</b></div>
+      ${d.changes.length ? `<ul>${d.changes.map(x => `<li>${esc(x.name)} : ${fmt(x.from)} → <b>${fmt(x.to)}</b> €${x.paid ? " · déjà payé, a coûté moins" : ""}</li>`).join("")}</ul>` : ""}</div>`).join("");
+  $("#dLisBody").innerHTML = `<h3>⚖ Lisser le dépassement</h3><div class="muted">${esc(c.name)} · ${esc(m.name)}</div>
+    <div class="kv"><span>Dépassement</span><b class="over">${eur(P.dep)}</b>
+      ${fixedSoon > 0.005 ? `<span>+ dépenses récurrentes de ${esc(c.name)} pas encore passées</span><b class="over">+${eur(fixedSoon)}</b>` : ""}
+      <span>À compenser ailleurs</span><b>${eur(P.need)}</b>
+      ${(() => { const g = acquired(m); return `<span>Sans lissage : déjà acquis vs prévu du mois</span><b class="${pn(g.net)}">${signed(g.net)} €</b>`; })()}</div>
+    <label class="lb">Proposition · d'abord les économies sur les dépenses récurrentes déjà payées, puis selon l'importance</label>
+    <div class="lis">${rows}</div>
+    ${P.left > 0.005 ? `<div class="banner" style="margin-top:12px"><span class="over">${eur(P.left)} ne peuvent pas être compensés : ils seront pris sur le solde du mois.</span></div>` : ""}
+    ${fixed.length ? `<p class="muted" style="font-size:12px">🔁 Dépenses récurrentes pas encore passées ce mois-ci (prévu réservé, jamais raboté) :${fixed.join(" · ")}</p>` : ""}
+    <p class="muted" style="font-size:12px;margin-top:4px">Le prévu de ${esc(c.name)} passe à ${eur(r2(catP(c) + P.need))}. Seul ${esc(m.name)} est modifié ; l'importance choisie est gardée pour les mois suivants.</p>
+    <div class="acts"><button class="btn ghost" id="lClose">Annuler</button><button class="btn" id="lApply"${P.ops.length ? "" : " disabled"}>Appliquer</button></div>`;
+  $("#lClose").onclick = () => $("#dLis").close();
+  $("#lApply").onclick = () => {
+    $("#dLis").close();
+    dispatch({ t: "batch", ops: P.ops }, `${c.name} lissé : ${eur(P.covered)} repris sur ${P.donors.filter(d => d.cut).length} catégorie(s)`);
+  };
+  // l'importance s'applique à ce mois et aux suivants (même nom de catégorie)
+  $("#dLisBody").querySelectorAll("[data-prio]").forEach(s => s.onchange = () => {
+    const name = m.categories.find(x => x.id === s.dataset.prio).name, prio = +s.value;
+    const ops = data.months.filter(x => x.id >= m.id).flatMap(x => x.categories.filter(y => y.name === name).map(y => ({ t: "setCat", m: x.id, c: y.id, p: { prio } })));
+    dispatch({ t: "batch", ops }, `${name} : importance « ${PRIOS[prio]} »`);
+  });
+}
+$("#dLis").addEventListener("click", e => { if (e.target === $("#dLis")) $("#dLis").close(); });
 
 // ---------- Réglages ----------
 function openSettings() {
@@ -1569,6 +1730,18 @@ function migrateBalances() {
   if (!data.reportFrom) ops.push({ t: "setRoot", p: { reportFrom: cur } });
   dispatch({ t: "batch", ops });
 }
+// Dépenses récurrentes (une seule opération par mois), marquées une fois pour toutes ; ensuite, case dans le détail du poste
+const REC_INIT = [[/loisir/, /^(claude|spotify)$/], [/emprunt/, /carte de credit/], [/epargne/, /retraite|investissement/],
+  [/cadeau/, /cotisations? bataillon/], [/logement/, /loyer|telephone/], [/transport/, /^assurance$/], [/^assurances?$/, /./]];
+function migrateRec() {
+  if (!data || data.recInit) return;
+  const ops = [];
+  data.months.forEach(m => m.categories.forEach(c => c.kind !== "income" && c.items.forEach(it => {
+    if (!it.rec && REC_INIT.some(([rc, ri]) => rc.test(normName(c.name)) && ri.test(normName(it.name)))) ops.push({ t: "setItem", m: m.id, c: c.id, i: it.id, p: { rec: true } });
+  })));
+  ops.push({ t: "setRoot", p: { recInit: 1 } });
+  dispatch({ t: "batch", ops });
+}
 
 // Une étape qui ne répond jamais (connexion, réseau) ne doit pas laisser l'appli figée sans rien afficher
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, ko) =>
@@ -1587,7 +1760,7 @@ async function start() {
   if (LOCAL) {
     data = store.get("base", null);
     if (!data) { data = await (await fetch("budget.json")).json(); store.set("base", data); }
-    migrateBalances(); sel = defaultMonth(); rerender(); return;
+    migrateBalances(); migrateRec(); sel = defaultMonth(); rerender(); return;
   }
   if (!storageOk()) return showStorageBlocked();
   if (!data) showLoading();                              // rien en cache (ex. premier lancement sur le téléphone)
@@ -1603,7 +1776,7 @@ async function start() {
   }
   try {
     await withTimeout(pull(), 30000, "Lecture du fichier OneDrive");
-    migrateBalances();
+    migrateBalances(); migrateRec();
     if (!sel) sel = defaultMonth();
     rerender();
     if (pending.length) push(); else setSync("ok");
