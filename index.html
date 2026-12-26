@@ -910,7 +910,7 @@ function renderTableur() {
   const pa = powerOf(m);
   h += `<div class="summary">
     <div class="pa"><span>Pouvoir d'achat · ce que tu peux encore dépenser (courses, essence, sorties…), charges à venir déduites</span><b class="${neg(pa.left)}">${eur(pa.left)}</b>
-      <small>solde réel ${eur(t.cumR)}${pa.tOut ? ` − ${eur(pa.tOut)} de charges et épargne auto pas encore payées (${pa.outList})` : ""}${pa.perDay !== null ? ` · ≈ ${eur(pa.perDay)} par jour jusqu'au ${shortDate(periodEnd(m.id))}` : ""}</small></div>
+      <small>${t.report ? `report ${eur(t.report)} + ` : ""}revenus prévus ${eur(pa.inc)} − dépensé ${eur(t.exR)}${pa.tOut ? ` − ${eur(pa.tOut)} de charges et épargne auto pas encore payées (${pa.outList})` : ""}${pa.perDay !== null ? ` · ≈ ${eur(pa.perDay)} par jour jusqu'au ${shortDate(periodEnd(m.id))}` : ""}</small></div>
     <div><span>Revenus réels</span><b class="${neg(t.inR)}">${fmt(t.inR)}</b></div>
     <div><span>Coût prévu</span><b class="${neg(t.exP)}">${fmt(t.exP)}</b></div>
     <div><span>Coût réel</span><b class="${neg(t.exR)}">${fmt(t.exR)}</b></div>
@@ -1460,21 +1460,23 @@ function acquired(m) {
   return g;
 }
 // Pouvoir d'achat = ce que je peux encore dépenser en temps réel, hors charges :
-// solde réel (avec report, revenus réellement touchés) − les charges pas encore payées.
+// report + revenus prévus (ou le réel s'il est déjà plus haut) − dépenses réelles − les charges pas encore payées.
 // Charges = dépenses récurrentes (abonnements, épargne automatique…) + postes des catégories « Intouchable »
 // (logement, assurance, emprunts : un remboursement prévu y compte). Courses, essence, sorties… restent dedans.
 // Récurrente déjà passée = définitive ; autre charge : il reste prévu − déjà payé.
 function powerOf(m) {
   const t = totals(m), out = [];
+  const inc = r2(sum(visCats(m).filter(c => c.kind === "income").flatMap(c => visItems(c).map(it => Math.max(it.planned || 0, realOf(it))))));
+  const base = r2((t.report || 0) + inc - t.exR);
   visCats(m).filter(c => c.kind !== "income").forEach(c => visItems(c).forEach(it => {
     if (!isRec(it) && prioOf(c) !== 0) return;
     const d = isRec(it) && it.entries.length ? 0 : r2((it.planned || 0) - realOf(it));
     if (d > 0) out.push({ it, d });
   }));
   const tOut = r2(sum(out.map(x => x.d)));
-  const left = r2(t.cumR - tOut), today = todayStr(), end = periodEnd(m.id);
+  const left = r2(base - tOut), today = todayStr(), end = periodEnd(m.id);
   const inside = today >= periodStart(m.id) && today < end;
-  return { left, tOut, outList: out.sort((x, y) => y.d - x.d).map(x => `${esc(x.it.name)} ${eur(x.d)}`).join(", "),
+  return { left, tOut, inc, base, outList: out.sort((x, y) => y.d - x.d).map(x => `${esc(x.it.name)} ${eur(x.d)}`).join(", "),
     perDay: inside && left > 0 ? r2(left / Math.max(1, dayDiff(today, end))) : null };
 }
 const acqList = a => a.sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).map(x => `${esc(x.it.name)} ${signed(x.d)}`).join(" · ");
