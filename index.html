@@ -753,10 +753,22 @@ function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + view));
   const ak = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k;
-  if (view === "saisie") renderSaisie();
-  else if (view === "tableur") renderTableur();
-  else if (view === "objectifs") renderObjectifs();
-  else renderSynthese();
+  // un onglet qui plante ne doit jamais laisser une page blanche : on affiche l'erreur et une porte de sortie
+  try {
+    if (view === "saisie") renderSaisie();
+    else if (view === "tableur") renderTableur();
+    else if (view === "objectifs") renderObjectifs();
+    else renderSynthese();
+  } catch (e) {
+    const box = $("#v-" + view) || $("#v-saisie");
+    box.classList.add("on");
+    box.innerHTML = `<div class="card pad login"><h2>Oups, cet onglet a planté</h2><p class="over">${esc(errText(e))}</p>
+      <p class="muted" style="font-size:11px;word-break:break-all">${esc((e && e.stack || "").split("\n").slice(0, 3).join(" · "))}</p>
+      <p style="margin-top:18px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" id="rSaisie">Aller à la saisie</button>
+      <button class="btn ghost small" id="rReload">Recharger</button></p></div>`;
+    $("#rSaisie").onclick = () => { view = "saisie"; store.set("view", view); rerender(); };
+    $("#rReload").onclick = () => location.reload();
+  }
   $("#mAdd").title = `Ajouter ${monthLabel(nextMonthId())} (même schéma que le mois précédent)`;
   if (ak) { const el = document.querySelector(`[data-k="${CSS.escape(ak)}"]`); if (el && el !== document.activeElement) el.focus({ preventScroll: true }); }
   if ($("#dItem").open) renderItemDialog();
@@ -1779,7 +1791,9 @@ function diag() {
 
 async function start() {
   // Onglet ouvert par la connexion « nouvel onglet » : l'appli d'origine lit la réponse et le ferme, il ne doit rien faire
-  if (window.opener && window.opener !== window && /^msal\./.test(window.name)) { document.body.style.visibility = "hidden"; return; }
+  // (seulement s'il revient vraiment de Microsoft avec une réponse : sinon un onglet resté nommé « msal… » serait blanc à vie)
+  if (window.opener && window.opener !== window && /^msal\./.test(window.name) && /[#&?](code|error)=/.test(location.href)) { document.body.style.visibility = "hidden"; return; }
+  if (/^msal\./.test(window.name)) window.name = "";
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
   if (LOCAL) {
     data = store.get("base", null);
@@ -1809,7 +1823,7 @@ async function start() {
     setSync(navigator.onLine ? "err" : "off", e.message);
   }
 }
-start();
+start().catch(e => { if (!data) showError("Démarrage : " + errText(e)); else toast("Erreur : " + errText(e)); });
 </script>
 </body>
 </html>
